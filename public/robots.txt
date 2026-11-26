@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /auth/verify-email
+Disallow: /kurban-odeme
+
+Sitemap: https://farm.odivon.com/sitemap.xml
