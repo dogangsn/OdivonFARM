@@ -275,10 +275,10 @@ export class ShellComponent {
       return (
         this.appUser()?.email ||
         this.firebaseUser()?.email ||
-        'admin@odivonfarm.com'
+        ''
       );
     } catch {
-      return 'admin@odivonfarm.com';
+      return '';
     }
   });
 
@@ -377,6 +377,89 @@ export class ShellComponent {
       ],
     },
   ];
+
+  /** Sidebar sayfa araması (Türkçe karakter duyarsız) */
+  navFilter = signal('');
+
+  /** Kullanıcının kapattığı menü grupları (localStorage'da saklanır) */
+  collapsedGroups = signal<string[]>(this.getStoredCollapsedGroups());
+
+  filteredNavGroups = computed<NavGroup[]>(() => {
+    const q = ShellComponent.normalize(this.navFilter());
+    if (!q) return this.navGroups;
+    const matches = (label: string) => ShellComponent.normalize(label).includes(q);
+    return this.navGroups
+      .map((group) => ({
+        ...group,
+        items: group.items
+          .map((item) => {
+            if (!item.children) return matches(item.label) ? item : null;
+            if (matches(item.label)) return item;
+            const children = item.children.filter((c) => matches(c.label));
+            return children.length ? { ...item, children } : null;
+          })
+          .filter((i): i is NavItem => !!i),
+      }))
+      .filter((g) => g.items.length > 0);
+  });
+
+  static normalize(value: string): string {
+    return (value || '')
+      .toLocaleLowerCase('tr')
+      .replace(/ç/g, 'c')
+      .replace(/ğ/g, 'g')
+      .replace(/ı/g, 'i')
+      .replace(/ö/g, 'o')
+      .replace(/ş/g, 's')
+      .replace(/ü/g, 'u')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  onNavFilterInput(event: Event) {
+    this.navFilter.set((event.target as HTMLInputElement).value);
+  }
+
+  clearNavFilter() {
+    this.navFilter.set('');
+  }
+
+  isGroupOpen(title?: string): boolean {
+    if (!title || this.navFilter().trim()) return true;
+    return !this.collapsedGroups().includes(title);
+  }
+
+  toggleGroup(title?: string) {
+    if (!title) return;
+    this.collapsedGroups.update((list) => {
+      const next = list.includes(title) ? list.filter((t) => t !== title) : [...list, title];
+      try {
+        localStorage.setItem('odivon_sidebar_groups', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
+
+  private getStoredCollapsedGroups(): string[] {
+    try {
+      const raw = localStorage.getItem('odivon_sidebar_groups');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  openWizardFromMenu() {
+    this.closeAllMenus();
+    this.onboardingService.openWizard('steps');
+  }
+
+  openAssistantFromMenu() {
+    this.closeAllMenus();
+    this.isVoiceAssistantOpen.set(true);
+  }
 
   toggleSidebar() {
     if (window.innerWidth < 1024) {
