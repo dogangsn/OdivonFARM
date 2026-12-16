@@ -106,4 +106,16 @@ export class FarmContextService {
       return false;
     }
   }
+
+  /** Çiftlik ayarlarını (havale bilgileri dahil) Main API'den okur. */
+  getSettings(): Promise<Farm & { id: string }> {
+    return this.api.get<Farm & { id: string }>('/farm/settings');
+  }
+
+  /** Kurban hissedarlarına gösterilen havale bilgilerini kaydeder (yalnızca yönetici). */
+  async updatePaymentInfo(info: { paymentIban: string; paymentIbanHolder: string; paymentBankName: string }) {
+    const farm = await this.api.patch<Farm & { id: string }>('/farm/settings', info);
+    this.applyFarm(farm);
+    return farm;
+  }
 }

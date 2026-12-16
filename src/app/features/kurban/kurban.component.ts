@@ -368,7 +368,7 @@ export class KurbanComponent {
       isPaid: false,
     };
 
-    const paymentLink = share.paymentLink || (k.id ? this.kurbanService.getPaymentLink(k.id, share.id) : '');
+    const paymentLink = (k.id ? this.kurbanService.getPaymentLink(k.id, share.id) : '');
 
     this.shareForm.set({
       ...share,
@@ -403,6 +403,7 @@ export class KurbanComponent {
     const shareData = { ...this.shareForm() };
     shareData.email = shareData.email?.trim() || '';
     shareData.paymentLink = this.kurbanService.getPaymentLink(k.id, shareData.id);
+    if (shareData.isPaid) shareData.remainingPayment = 0;
     shareData.paymentStatus = shareData.isPaid ? 'odendi' : (shareData.depositPaid > 0 ? 'kismi_odendi' : 'bekliyor');
 
     const updatedShares = [...(k.shares || [])];
@@ -492,7 +493,7 @@ export class KurbanComponent {
       return;
     }
 
-    const paymentLink = hisse.paymentLink || (kurban.id ? this.kurbanService.getPaymentLink(kurban.id, hisse.id) : '');
+    const paymentLink = (kurban.id ? this.kurbanService.getPaymentLink(kurban.id, hisse.id) : '');
 
     try {
       await this.emailService.sendKurbanPaymentEmail({
@@ -520,10 +521,61 @@ export class KurbanComponent {
     }
   }
 
+  /** Hissedar ödeme sayfasında gösterilen havale bilgilerini düzenler. */
+  async editPaymentInfo() {
+    let current: { paymentIban?: string; paymentIbanHolder?: string; paymentBankName?: string } = {};
+    try {
+      current = await this.farmContext.getSettings();
+    } catch {}
+    const esc = (v?: string) => (v || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const isDark = document.documentElement.classList.contains('dark');
+    const input = 'width:100%;margin:4px 0 12px;padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;';
+    const { value } = await Swal.fire({
+      title: 'Havale Bilgileri',
+      html: `
+        <div style="text-align:left;font-size:13px">
+          <p style="margin:0 0 12px;color:#64748b">Hissedarlar ödeme linkini açtığında bu hesaba havale yapar. Ödemeyi aldığınızda hisseyi "ödendi" olarak işaretleyin.</p>
+          <label>IBAN</label>
+          <input id="pi-iban" style="${input}font-family:monospace" placeholder="TR00 0000 0000 0000 0000 0000 00" value="${esc(current.paymentIban)}">
+          <label>Hesap sahibi</label>
+          <input id="pi-holder" style="${input}" placeholder="Ad Soyad / Unvan" value="${esc(current.paymentIbanHolder)}">
+          <label>Banka (isteğe bağlı)</label>
+          <input id="pi-bank" style="${input}" placeholder="Örn: Ziraat Bankası" value="${esc(current.paymentBankName)}">
+        </div>`,
+      showCancelButton: true,
+      confirmButtonText: 'Kaydet',
+      cancelButtonText: 'Vazgeç',
+      confirmButtonColor: '#059669',
+      background: isDark ? '#1e293b' : '#ffffff',
+      color: isDark ? '#f8fafc' : '#0f172a',
+      preConfirm: () => {
+        const get = (id: string) => ((document.getElementById(id) as HTMLInputElement)?.value || '').trim();
+        const iban = get('pi-iban').replace(/\s+/g, '').toUpperCase();
+        const holder = get('pi-holder');
+        if (iban && !/^TR\d{24}$/.test(iban)) {
+          Swal.showValidationMessage('IBAN TR ile başlamalı ve 26 karakter olmalıdır.');
+          return false;
+        }
+        if (iban && !holder) {
+          Swal.showValidationMessage('Hesap sahibinin adını yazın.');
+          return false;
+        }
+        return { paymentIban: iban, paymentIbanHolder: holder, paymentBankName: get('pi-bank') };
+      },
+    });
+    if (!value) return;
+    try {
+      await this.farmContext.updatePaymentInfo(value);
+      this.alertService.toastSuccess('Havale bilgileri kaydedildi.');
+    } catch (err: any) {
+      this.alertService.error('Kaydedilemedi', err?.message || 'Havale bilgileri kaydedilemedi.');
+    }
+  }
+
   // Copy Online Payment Link to Clipboard
   copyPaymentLink(kurban: KurbanAnimal, hisse: KurbanHisse, event?: Event) {
     if (event) event.stopPropagation();
-    const url = hisse.paymentLink || (kurban.id ? this.kurbanService.getPaymentLink(kurban.id, hisse.id) : '');
+    const url = (kurban.id ? this.kurbanService.getPaymentLink(kurban.id, hisse.id) : '');
     if (!url) return;
 
     if (navigator?.clipboard?.writeText) {

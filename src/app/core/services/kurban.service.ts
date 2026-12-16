@@ -29,11 +29,13 @@ export class KurbanService extends FarmCrudService<KurbanAnimal> {
   }
 
   /**
-   * Generates online payment URL for a shareholder
+   * Hissedarın girişsiz açtığı ödeme bilgisi sayfası (çiftlik + kurban + hisse). Kayıtlı eski linkler yerine her zaman yeniden üretilir.
    */
   getPaymentLink(kurbanId: string, hisseId: string): string {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://farm.odivon.com';
-    return `${origin}/kurban-odeme?kurbanId=${kurbanId}&hisseId=${hisseId}`;
+    const farmId = this.farmContext.activeFarmId() || '';
+    const q = new URLSearchParams({ farmId, kurbanId, hisseId });
+    return `${origin}/kurban-odeme?${q.toString()}`;
   }
 
   /**
@@ -41,7 +43,7 @@ export class KurbanService extends FarmCrudService<KurbanAnimal> {
    */
   generateAppointmentMessage(kurban: KurbanAnimal, hisse: KurbanHisse, farmName: string = 'Odivon FARM'): string {
     const meatPerShare = (kurban.estimatedMeatKg / (kurban.shareCount || 1)).toFixed(1);
-    const paymentUrl = hisse.paymentLink || (kurban.id ? this.getPaymentLink(kurban.id, hisse.id) : '');
+    const paymentUrl = (kurban.id ? this.getPaymentLink(kurban.id, hisse.id) : '');
 
     const lines: string[] = [
       `🕋 *${farmName.toUpperCase()} — KURBANLIK HİSSE VE KESİM RANDEVU KARTI* 🕋`,
@@ -68,7 +70,7 @@ export class KurbanService extends FarmCrudService<KurbanAnimal> {
       `• *Kalan Bakiye:* *${hisse.remainingPayment.toLocaleString('tr-TR')} ₺* (${hisse.isPaid ? 'ÖDENDİ' : 'Kesim Günü Ödenecek'})`,
       ``,
       ...(paymentUrl && !hisse.isPaid ? [
-        `💳 *Online Güvenli Ödeme Linki:*`,
+        `🏦 *Ödeme Bilgileri (IBAN):*`,
         `${paymentUrl}`,
         ``,
       ] : []),
@@ -81,14 +83,14 @@ export class KurbanService extends FarmCrudService<KurbanAnimal> {
   }
 
   /**
-   * Generates short SMS notification text with online payment link
+   * Kısa SMS metni (ödeme bilgisi bağlantısıyla)
    */
   generateSmsMessage(kurban: KurbanAnimal, hisse: KurbanHisse, farmName: string = 'Odivon FARM'): string {
-    const paymentUrl = hisse.paymentLink || (kurban.id ? this.getPaymentLink(kurban.id, hisse.id) : '');
+    const paymentUrl = (kurban.id ? this.getPaymentLink(kurban.id, hisse.id) : '');
     if (hisse.isPaid || hisse.remainingPayment <= 0) {
       return `Sn. ${hisse.hissedarName}, ${farmName} kurbanlik (${kurban.tagNo}) hisse bedeliniz odenmistir. Kesim siraniz: ${kurban.slaughterOrder}, Saat: ${kurban.slaughterTime}. Hayirli bayramlar.`;
     }
-    return `Sn. ${hisse.hissedarName}, ${farmName} ${kurban.tagNo} kurbanlik hissenizin kalan ${hisse.remainingPayment.toLocaleString('tr-TR')} TL bakiyesini online guvenle odemek icin: ${paymentUrl} Hayirli bayramlar.`;
+    return `Sn. ${hisse.hissedarName}, ${farmName} ${kurban.tagNo} kurbanlik hissenizin kalan ${hisse.remainingPayment.toLocaleString('tr-TR')} TL bakiyesinin odeme bilgileri icin: ${paymentUrl} Hayirli bayramlar.`;
   }
 
   /**

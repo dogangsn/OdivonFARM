@@ -36,6 +36,10 @@ export interface Farm {
   countryCode?: string;
   country?: string;
   language?: string;
+  /** Kurban hissedarlarına gösterilen havale bilgileri */
+  paymentIban?: string;
+  paymentIbanHolder?: string;
+  paymentBankName?: string;
   createdAt?: any;
   updatedAt?: any;
 }

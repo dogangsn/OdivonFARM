@@ -45,6 +45,14 @@
     <!-- Actions -->
     <div class="flex shrink-0 items-center mt-6 sm:mt-0 sm:ml-4 gap-2.5">
       <button
+        type="button"
+        class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold text-default hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+        matTooltip="Hissedarların ödeme sayfasında görünen IBAN"
+        (click)="editPaymentInfo()">
+        <mat-icon class="icon-size-5" [svgIcon]="'heroicons_outline:library'"></mat-icon>
+        <span>Havale Bilgileri</span>
+      </button>
+      <button
         mat-flat-button
         class="!bg-gradient-to-r !from-rose-600 !to-amber-600 !text-white !rounded-xl !px-4 !py-2.5 !font-bold flex items-center shadow-lg shadow-rose-600/25 active:scale-95 transition-all cursor-pointer"
         (click)="openAddKurbanDrawer()">

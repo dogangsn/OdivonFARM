@@ -1,133 +1,105 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { CommonModule, registerLocaleData } from '@angular/common';
+import localeTr from '@angular/common/locales/tr';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
-import { KurbanService } from '../../../core/services/kurban.service';
-import { KurbanAnimal, KurbanHisse } from '../../../core/models/kurban.model';
-import { FarmContextService } from '../../../core/services/farm-context.service';
+import { ApiService } from '../../../core/http/api.service';
 
+registerLocaleData(localeTr);
+
+/** Main API `GET /farm/public/kurban/:farmId/:kurbanId/:shareId` yanıtı */
+export interface PublicKurbanShare {
+  farm: { name: string; phone: string; iban: string; ibanHolder: string; bankName: string };
+  kurban: {
+    tagNo: string;
+    category: string;
+    shareCount: number;
+    estimatedMeatPerShareKg: number | null;
+    slaughterDay: number | null;
+    slaughterTime: string;
+    slaughterOrder: number | null;
+  };
+  share: {
+    id: string;
+    hissedarName: string;
+    sharePrice: number;
+    depositPaid: number;
+    remainingPayment: number;
+    isPaid: boolean;
+    paymentStatus: string;
+  };
+}
+
+/**
+ * Hissedarın girişsiz açtığı ödeme sayfası: hisse özeti ve çiftliğin havale bilgileri.
+ * Ödeme havale/EFT ile yapılır; çiftçi ödemeyi panelden onaylar.
+ */
 @Component({
   selector: 'app-kurban-odeme',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, MatIconModule, MatButtonModule],
+  imports: [CommonModule, RouterModule, MatIconModule],
   templateUrl: './kurban-odeme.component.html',
   styleUrls: ['./kurban-odeme.component.scss'],
 })
 export class KurbanOdemeComponent implements OnInit {
   private route = inject(ActivatedRoute);
-  private kurbanService = inject(KurbanService);
-  private farmContext = inject(FarmContextService);
+  private api = inject(ApiService);
 
   readonly isLoading = signal(true);
   readonly error = signal<string | null>(null);
+  readonly data = signal<PublicKurbanShare | null>(null);
+  readonly copied = signal<'iban' | 'note' | null>(null);
 
-  readonly kurban = signal<KurbanAnimal | null>(null);
-  readonly hisse = signal<KurbanHisse | null>(null);
-  readonly farmName = signal<string>('Odivon FARM');
+  /** Havale açıklaması: çiftçinin ödemeyi eşleştirebilmesi için */
+  readonly transferNote = computed(() => {
+    const d = this.data();
+    if (!d) return '';
+    return `Kurban ${d.kurban.tagNo} - Hisse ${d.share.id} - ${d.share.hissedarName}`.trim();
+  });
 
-  // Checkout Form
-  paymentMethod = signal<'card' | 'transfer'>('card');
-  cardNumber = signal('');
-  cardHolder = signal('');
-  expiryDate = signal('');
-  cvv = signal('');
-  isProcessing = signal(false);
-  paymentSuccess = signal(false);
-  receiptCode = signal('');
+  readonly formattedIban = computed(() => (this.data()?.farm.iban || '').replace(/(.{4})/g, '$1 ').trim());
+
+  readonly phoneHref = computed(() => {
+    const digits = (this.data()?.farm.phone || '').replace(/[^\d+]/g, '');
+    return digits ? `tel:${digits}` : '';
+  });
 
   ngOnInit() {
-    this.route.queryParams.subscribe(async (params) => {
-      const kurbanId = params['kurbanId'];
-      const hisseId = params['hisseId'];
+    const params = this.route.snapshot.queryParamMap;
+    const farmId = params.get('farmId') || params.get('f');
+    const kurbanId = params.get('kurbanId') || params.get('k');
+    const hisseId = params.get('hisseId') || params.get('h');
 
-      if (!kurbanId || !hisseId) {
-        this.error.set('Geçersiz veya eksik ödeme bağlantısı. Lütfen size iletilen linki kontrol ediniz.');
-        this.isLoading.set(false);
-        return;
-      }
-
-      try {
-        const k = await this.kurbanService.getById(kurbanId);
-        if (!k) {
-          this.error.set('Kurbanlık kaydı bulunamadı.');
-          this.isLoading.set(false);
-          return;
-        }
-
-        const h = (k.shares || []).find((s: KurbanHisse) => s.id === hisseId);
-        if (!h) {
-          this.error.set('Hisse kaydı bulunamadı.');
-          this.isLoading.set(false);
-          return;
-        }
-
-        this.kurban.set(k);
-        this.hisse.set(h);
-        if (h.isPaid || h.remainingPayment <= 0) {
-          this.paymentSuccess.set(true);
-          this.receiptCode.set('ODV-' + Math.random().toString(36).substring(2, 9).toUpperCase());
-        }
-      } catch (err: any) {
-        this.error.set('Ödeme detayları yüklenirken bir hata oluştu.');
-      } finally {
-        this.isLoading.set(false);
-      }
-    });
-  }
-
-  formatCardNumber(event: any) {
-    let val = event.target.value.replace(/\D/g, '');
-    val = val.substring(0, 16);
-    const parts = val.match(/.{1,4}/g) || [];
-    this.cardNumber.set(parts.join(' '));
-  }
-
-  formatExpiry(event: any) {
-    let val = event.target.value.replace(/\D/g, '');
-    if (val.length > 2) {
-      val = val.substring(0, 2) + '/' + val.substring(2, 4);
-    }
-    this.expiryDate.set(val.substring(0, 5));
-  }
-
-  async processCardPayment() {
-    const k = this.kurban();
-    const h = this.hisse();
-    if (!k?.id || !h) return;
-
-    if (!this.cardHolder() || !this.cardNumber() || !this.expiryDate() || !this.cvv()) {
-      alert('Lütfen tüm kart bilgilerini eksiksiz doldurunuz.');
+    if (!farmId || !kurbanId || !hisseId) {
+      this.error.set(
+        'Bu ödeme bağlantısı eksik veya eski. Lütfen çiftlikten güncel ödeme bağlantısını isteyin.'
+      );
+      this.isLoading.set(false);
       return;
     }
+    this.load(farmId, kurbanId, hisseId);
+  }
 
-    this.isProcessing.set(true);
-
+  private async load(farmId: string, kurbanId: string, hisseId: string) {
     try {
-      // Simulate secure bank 3D gateway processing
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      await this.kurbanService.markShareAsPaid(k.id, h.id, h.remainingPayment);
-
-      this.receiptCode.set('ODV-' + Math.random().toString(36).substring(2, 9).toUpperCase());
-      this.paymentSuccess.set(true);
-
-      // Refresh data
-      const updatedK = await this.kurbanService.getById(k.id);
-      if (updatedK) {
-        this.kurban.set(updatedK);
-        const updatedH = updatedK.shares.find((s: KurbanHisse) => s.id === h.id);
-        if (updatedH) this.hisse.set(updatedH);
-      }
+      const path = [farmId, kurbanId, hisseId].map((p) => encodeURIComponent(p)).join('/');
+      this.data.set(await this.api.get<PublicKurbanShare>(`/farm/public/kurban/${path}`));
     } catch (err: any) {
-      alert('Ödeme işlemi tamamlanırken hata oluştu: ' + (err?.message || 'Bilinmeyen hata'));
+      this.error.set(err?.message || 'Hisse bilgileri yüklenemedi. Lütfen daha sonra tekrar deneyin.');
     } finally {
-      this.isProcessing.set(false);
+      this.isLoading.set(false);
     }
   }
 
-  printReceipt() {
-    window.print();
+  async copy(kind: 'iban' | 'note') {
+    const text = kind === 'iban' ? this.data()?.farm.iban || '' : this.transferNote();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied.set(kind);
+      setTimeout(() => this.copied.set(null), 2000);
+    } catch {
+      // panoya erişim yoksa kullanıcı metni elle seçebilir
+    }
   }
 }

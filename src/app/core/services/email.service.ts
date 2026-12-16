@@ -355,11 +355,11 @@ Odivon Çiftlik Yönetim Sistemleri Ekibi`;
   }
 
   /**
-   * Kurban hissedarına kesim randevusu ve güvenli online ödeme bağlantısını e-posta ile iletir.
+   * Kurban hissedarına kesim randevusu ve ödeme bilgisi bağlantısını e-posta ile iletir.
    */
   async sendKurbanPaymentEmail(data: KurbanPaymentEmailData): Promise<string> {
     const { email, hissedarName, farmName, kurbanTagNo, paymentLink } = data;
-    const subject = `🕋 ${farmName} — Kurbanlık Hisse & Online Ödeme Bilgilendirmesi (${kurbanTagNo})`;
+    const subject = `🕋 ${farmName} — Kurbanlık Hisse & Ödeme Bilgilendirmesi (${kurbanTagNo})`;
     const htmlContent = this.generateKurbanPaymentEmailHtml(data);
     const plainText = this.generateKurbanPaymentEmailText(data);
 
@@ -446,7 +446,7 @@ Odivon Çiftlik Yönetim Sistemleri Ekibi`;
         <td class="header">
           <div class="badge">🕋 KURBANLIK HİSSE & ÖDEME KARTI</div>
           <h1>${farmName}</h1>
-          <p>Kurbanlık Kesim Randevu & Online Ödeme Bilgilendirmesi</p>
+          <p>Kurbanlık Kesim Randevu & Ödeme Bilgilendirmesi</p>
         </td>
       </tr>
       <tr>
@@ -473,7 +473,7 @@ Odivon Çiftlik Yönetim Sistemleri Ekibi`;
               Toplam Bedel: ${sharePrice.toLocaleString('tr-TR')} ₺ &bull; Alınan Kapora: ${depositPaid.toLocaleString('tr-TR')} ₺
             </div>
             ${remainingPayment > 0 ? `
-              <a href="${paymentLink}" class="btn">💳 Kalan Bakiyeyi Online Güvenle Öde &rarr;</a>
+              <a href="${paymentLink}" class="btn">🏦 Ödeme Bilgilerini Gör (IBAN) &rarr;</a>
               <div style="font-size: 11px; color: #94a3b8; margin-top: 12px;">Banka / Kredi Kartı ve Havale/EFT ile 7/24 güvenli ödeme yapabilirsiniz.</div>
             ` : `
               <div style="display: inline-block; padding: 8px 18px; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: bold; font-size: 13px;">
@@ -526,7 +526,7 @@ Toplam Hisse Bedeli: ${sharePrice.toLocaleString('tr-TR')} TL
 Alınan Kapora: ${depositPaid.toLocaleString('tr-TR')} TL
 Ödenecek Kalan Bakiye: ${remainingPayment.toLocaleString('tr-TR')} TL
 
-Online Kredi Kartı veya Havale/EFT ile ödemenizi tamamlamak için:
+Havale/EFT ödeme bilgileri (IBAN) için:
 ${paymentLink}
 
 Kurbanınızın kabul olmasını diler, hayırlı bayramlar dileriz.
