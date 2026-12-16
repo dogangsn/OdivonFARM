@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../../core/auth/auth.service';
+import { pendingPartner, setPartnerCodeFromForm } from '../../../core/partner/partner-code';
 import { AuthLayoutComponent } from '../shared/auth-layout.component';
 
 export interface CountryOption {
@@ -89,6 +90,11 @@ export class RegisterComponent {
   email = signal('');
   password = signal('');
   showPassword = signal(false);
+  /** Satış ortağı kodu: odivon.com bağlantısından gelir ya da burada yazılır. Kayıt isteğine eklenmez. */
+  partnerCode = signal(pendingPartner()?.code ?? '');
+  setPartnerCode(value: string): void {
+    this.partnerCode.set(setPartnerCodeFromForm(value));
+  }
   termsAccepted = signal(true);
   error = signal<string | null>(null);
   loading = signal(false);

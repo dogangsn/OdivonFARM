@@ -11,6 +11,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { FarmContextService } from '../../../core/services/farm-context.service';
 import { SubscriptionService } from '../../../core/services/subscription.service';
 import { AlertService } from '../../../core/services/alert.service';
+import { PartnerClaim } from '../../../core/partner/partner-claim';
+import { partnerClaimNotice } from '../../../core/partner/partner-code';
 import Swal from 'sweetalert2';
 
 export interface NavItem {
@@ -228,6 +230,14 @@ export class ShellComponent {
 
   constructor() {
     (window as any).odivonShell = this;
+
+    // Yeni çiftliğin ilk girişi: kayıtta ya da bağlantıyla gelen satış ortağı kodunu MainAPI'ye bildir.
+    void inject(PartnerClaim)
+      .run()
+      .then((result) => {
+        const notice = partnerClaimNotice(result);
+        if (notice) this.alertService.toast(notice.text, result.status === 'claimed' ? 'success' : 'warning', 6000);
+      });
 
     // 14 günlük deneme süresi bittiyse kullanıcıyı doğrudan /abonelik sayfasına yönlendir
     effect(() => {

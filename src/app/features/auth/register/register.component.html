@@ -141,6 +141,13 @@
           <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">Hayvan tipleri, ırklar ve tedavi tanımları bu dilde kurulur.</p>
         </div>
 
+        <div>
+          <label for="reg-partner" class="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">Satış ortağı kodu <span class="font-normal text-slate-400">(isteğe bağlı)</span></label>
+          <input id="reg-partner" type="text" name="partnerCode" autocomplete="off" maxlength="16" placeholder="Örn. PK7M2QXA" aria-describedby="reg-partner-hint"
+            [value]="partnerCode()" (change)="setPartnerCode($any($event.target).value)" class="w-full h-12 rounded-xl border border-slate-300 bg-white px-4 text-[15px] uppercase text-slate-900 shadow-sm transition placeholder:normal-case placeholder:text-slate-400 hover:border-slate-400 focus:border-[#6c4ff2] focus:outline-none focus:ring-4 focus:ring-[#6c4ff2]/15 dark:border-slate-700 dark:bg-white/[0.04] dark:text-white dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-[#917aff] dark:focus:ring-[#917aff]/20" />
+          <p id="reg-partner-hint" class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">Sizi bir Odivon satış ortağı yönlendirdiyse kodunu yazın.</p>
+        </div>
+
         <label class="flex cursor-pointer select-none items-start gap-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           <input type="checkbox" name="termsAccepted" class="h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#6c4ff2] dark:accent-[#917aff] mt-0.5" [ngModel]="termsAccepted()" (ngModelChange)="termsAccepted.set($event)" />
           <span>Kullanım Koşulları'nı ve Gizlilik Politikası'nı okudum, kabul ediyorum.</span>
