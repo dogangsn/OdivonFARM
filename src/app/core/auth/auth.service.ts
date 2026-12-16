@@ -110,10 +110,6 @@ export class AuthService {
   );
 
   async login(email: string, password: string) {
-    if (email.trim().toLowerCase() === 'demo-expired@odivonfarm.com') {
-      return this.ensureExpiredTestUser(password);
-    }
-
     const cred = await signInWithEmailAndPassword(this.auth, email, password);
     try {
       await this.ensureFarm(cred.user);
@@ -270,46 +266,6 @@ export class AuthService {
     // Doğrulama gerektirmeyen (eski) hesaplar: doğrudan içeri al
     await this.auditService.recordLoginLog();
     return { verificationRequired: false };
-  }
-
-  /**
-   * 14 günlük deneme süresi dolmuş test kullanıcısı (demo-expired@odivonfarm.com)
-   * Firebase Auth'ta varsa giriş yapar, yoksa oluşturur; aboneliği 5 gün önce dolmuş olarak işaretler.
-   */
-  async ensureExpiredTestUser(password = '123456') {
-    const email = 'demo-expired@odivonfarm.com';
-    this.pendingOnboarding = { farmName: 'Örnek Süresi Dolan Çiftlik', displayName: 'Demo Expired Test User' };
-    let cred;
-    try {
-      cred = await signInWithEmailAndPassword(this.auth, email, password);
-    } catch (err: any) {
-      if (
-        err?.code === 'auth/user-not-found' ||
-        err?.code === 'auth/invalid-credential' ||
-        err?.code === 'auth/wrong-password'
-      ) {
-        try {
-          cred = await createUserWithEmailAndPassword(this.auth, email, password);
-        } catch (createErr) {
-          cred = await signInWithEmailAndPassword(this.auth, email, password);
-        }
-      } else {
-        this.pendingOnboarding = null;
-        throw err;
-      }
-    }
-
-    if (cred?.user) {
-      await this.ensureFarm(cred.user, 'Örnek Süresi Dolan Çiftlik');
-      try {
-        await this.api.post('/farm/subscription/expire-demo');
-      } catch (subErr) {
-        console.warn('[ensureExpiredTestUser] Subscription update error:', subErr);
-      }
-      await this.auditService.recordLoginLog();
-    }
-
-    return cred;
   }
 
   logout() {
