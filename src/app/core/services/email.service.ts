@@ -217,7 +217,7 @@ export class EmailService {
           </ul>
 
           <div class="btn-container">
-            <a href="https://odivonfarm.web.app/anasayfa" class="btn">Çiftlik Paneline Giriş Yap &rarr;</a>
+            <a href="https://farm.odivon.com/anasayfa" class="btn">Çiftlik Paneline Giriş Yap &rarr;</a>
           </div>
 
           <p class="paragraph" style="font-size: 12px; color: #64748b; text-align: center; margin-top: 28px;">
@@ -245,7 +245,7 @@ ${farmName} için Odivon Çiftlik Yönetim Sistemi üyeliğiniz başarıyla olu�
 Çiftliğinize özel Türkiye hayvancılık standartlarına uygun 11 Hayvan Tipi, 15 Önemli Irk, 7 Padok Alanı, 7 Tedavi Türü ve 10 Hastalık tanımı sisteminize otomatik olarak yüklenmiştir.
 
 Hemen giriş yaparak hayvanlarınızı ve çiftlik operasyonlarınızı yönetmeye başlayabilirsiniz:
-https://odivonfarm.web.app/anasayfa
+https://farm.odivon.com/anasayfa
 
 Destek ve sorularınız için: info@odivon.com
 
@@ -313,7 +313,7 @@ Odivon Çiftlik Yönetim Sistemleri Ekibi`;
           </p>
 
           <div class="btn-container">
-            <a href="https://odivonfarm.web.app/login" class="btn">Çiftlik Paneline Giriş Yap &rarr;</a>
+            <a href="https://farm.odivon.com/auth/login" class="btn">Çiftlik Paneline Giriş Yap &rarr;</a>
           </div>
 
           <p class="paragraph" style="font-size: 12px; color: #64748b; text-align: center; margin-top: 28px;">
@@ -344,7 +344,7 @@ Odivon Çiftlik Yönetim Sistemleri Ekibi`;
 ${invitedByName ? `${invitedByName} tarafından ` : ''}${farmName} çiftliğinin Odivon Çiftlik Yönetim Sistemi ekibine "${roleLabel}" rolüyle davet edildiniz.
 
 Çiftlik operasyonlarını yönetmek için hemen giriş yapabilirsiniz:
-https://odivonfarm.web.app/login
+https://farm.odivon.com/auth/login
 
 (İlk girişiniz ise giriş ekranındaki "Şifremi Unuttum" seçeneğini kullanarak şifrenizi belirleyebilirsiniz.)
 

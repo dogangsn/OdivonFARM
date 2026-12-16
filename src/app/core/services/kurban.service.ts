@@ -32,7 +32,7 @@ export class KurbanService extends FarmCrudService<KurbanAnimal> {
    * Generates online payment URL for a shareholder
    */
   getPaymentLink(kurbanId: string, hisseId: string): string {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://odivonfarm.web.app';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://farm.odivon.com';
     return `${origin}/kurban-odeme?kurbanId=${kurbanId}&hisseId=${hisseId}`;
   }
 

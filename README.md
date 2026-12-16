@@ -8,8 +8,7 @@
 
 > **OdivonFARM**, küçükbaş (koyun, keçi) ve büyükbaş çiftlik işletmelerinin tüm operasyonel, veterinerlik, üreme, besleme, envanter ve finans süreçlerini tek bir çatı altında dijitalleştiren modern, bulut tabanlı bir **Çiftlik Yönetim Bilgi Sistemi**'dir.
 
-🌐 **Canlı Uygulama:** [https://odivonfarm.web.app](https://odivonfarm.web.app)  
-🚀 **Alternatif Bağlantı:** [https://odivonfarm.firebaseapp.com](https://odivonfarm.firebaseapp.com)
+🌐 **Canlı Uygulama:** [https://farm.odivon.com](https://farm.odivon.com)
 
 ---
 
@@ -19,7 +18,7 @@
 - [Temel Modüller ve Fonksiyonlar](#-temel-modüller-ve-fonksiyonlar)
 - [Mimari ve Veri Modeli](#-mimari-ve-veri-modeli)
 - [Kurulum ve Çalıştırma](#-kurulum-ve-çalıştırma)
-- [Firebase ve Cloud Functions Dağıtımı](#-firebase-ve-cloud-functions-dağıtımı)
+- [Canlıya Dağıtım](#-canlıya-dağıtım)
 - [Proje Dizin Yapısı](#-proje-dizin-yapısı)
 - [Güvenlik ve İzin Yönetimi](#-güvenlik-ve-izin-yönetimi)
 
@@ -34,7 +33,7 @@ OdivonFARM; hayvan doğumundan sağımına, aşı protokollerinden rasyon reçet
 - **RFID & Dijital Küpe Entegrasyonu:** Elektronik küpe okuyucular ve el terminalleri ile uyumlu sayım ve hızlı arama sistemi.
 - **Reaktif Durum Yönetimi:** Angular Signals ve RxJS ile minimum bellek ayak izi ve anlık veri senkronizasyonu.
 - **Soft-Delete Güvencesi:** Silinen hiçbir veri kaybolmaz; Geri Dönüşüm Merkezi üzerinden anında kurtarılabilir veya yetkili tarafından kalıcı olarak temizlenebilir.
-- **Otomatik SMTP Bildirimleri:** Cloud Functions ve Hostinger SMTP entegrasyonu ile Firestore tabanlı e-posta kuyruğu yönetimi.
+- **Otomatik SMTP Bildirimleri:** E-postalar Odivon Main API üzerinden kuyruğa alınır ve SMTP ile gönderilir.
 
 ---
 
@@ -47,7 +46,7 @@ OdivonFARM; hayvan doğumundan sağımına, aşı protokollerinden rasyon reçet
 | **UI Bileşenleri** | **Angular Material 21 & CDK** | Modal, drawer, tooltip ve animasyon destekleri |
 | **Veritabanı** | **Cloud Firestore** | NoSQL belge tabanlı, gerçek zamanlı çiftlik veri tabanı |
 | **Kimlik Doğrulama** | **Firebase Auth** | E-posta/şifre, rol ve yetki kontrolleri |
-| **Backend & Kuyruk** | **Cloud Functions (Node.js 18/20)** | Firestore `mail` koleksiyonunu dinleyen SMTP e-posta servisi |
+| **Backend & Kuyruk** | **Odivon Main API (NestJS, Cloudflare Workers)** | Veri erişimi (`/farm/data`), e-posta kuyruğu ve abonelik işlemleri |
 | **Bildirimler & Uyarılar** | **SweetAlert2** | Şık bildirim pencereleri ve onay diyalogları |
 | **Veri Analitiği** | **Chroma.js & Lodash** | Renk haritaları, veri gruplama ve analitik hesaplamalar |
 
@@ -184,7 +183,6 @@ Tüm Firestore belgeleri `BaseDoc` arayüzünü uygular:
 - **Node.js:** v18.x veya v20.x (LTS)
 - **npm:** 10.x+
 - **Angular CLI:** `npm install -g @angular/cli`
-- **Firebase CLI:** `npm install -g firebase-tools`
 
 ### 1. Depoyu Klonlayın ve Bağımlılıkları Yükleyin
 ```bash
@@ -224,30 +222,10 @@ Tarayıcınızda `http://localhost:4200` adresine gidin.
 
 ---
 
-## ☁️ Firebase ve Cloud Functions Dağıtımı
+## ☁️ Canlıya Dağıtım
 
-### Canlıya Dağıtım (Hosting & Firestore)
-Angular uygulamasını derleyip Firebase Hosting ve Firestore kurallarını yayınlamak için:
-
-```bash
-# 1. Üretim paketi derleme
-npm run build
-
-# 2. Hosting ve Firestore kurallarını canlıya alma
-firebase deploy --only hosting,firestore
-```
-
-### Cloud Functions (E-posta SMTP Servisi) Dağıtımı
-`functions/` dizini altındaki Node.js servisi, `mail` koleksiyonuna düşen kayıtları Hostinger SMTP üzerinden alıcılara iletir:
-
-```bash
-cd functions
-npm install
-cd ..
-
-# Cloud Functions dağıtımı (Blaze planı gerektirir)
-firebase deploy --only functions
-```
+- **İstemci:** Cloudflare (`wrangler.jsonc`, statik asset + SPA yönlendirmesi). `master` dalına her push otomatik derlenip `farm.odivon.com` adresinde yayınlanır (`npm ci && npm run build`, çıktı `dist/OdivonFARM/browser`).
+- **Veri ve e-posta:** Tüm veri ve e-posta kuyruğu Odivon Main API (`https://mainapi.odivon.com/api/v1`, `/farm/*` uçları) üzerinden gider. Firebase yalnızca kimlik doğrulama (Auth) için kullanılır.
 
 ---
 
@@ -255,9 +233,6 @@ firebase deploy --only functions
 
 ```
 OdivonFARM/
-├── functions/                    # Firebase Cloud Functions (SMTP E-posta tetikleyicisi)
-│   ├── index.js                  # Firestore mail dinleyicisi & nodemailer
-│   └── package.json
 ├── public/                       # Statik varlıklar ve görseller
 ├── src/
 │   ├── app/
@@ -294,9 +269,7 @@ OdivonFARM/
 │   ├── index.html
 │   ├── main.ts
 │   └── styles.scss               # Global stiller & Tailwind direktifleri
-├── firebase.json                 # Firebase Hosting, Firestore ve Functions ayarları
-├── firestore.indexes.json        # Composite Firestore indeksleri
-├── firestore.rules               # Firestore güvenlik kuralları
+├── wrangler.jsonc                # Cloudflare statik yayın ayarı
 ├── tailwind.config.js            # Tailwind renk ve tema konfigürasyonu
 └── package.json                  # Proje bağımlılıkları ve scriptleri
 ```
@@ -305,7 +278,7 @@ OdivonFARM/
 
 ## 🔒 Güvenlik ve İzin Yönetimi
 
-- **Firestore Güvenlik Kuralları (`firestore.rules`):**
+- **Sunucu Tarafı Yetkilendirme (Odivon Main API):**
   - Kullanıcılar yalnızca üyesi oldukları çiftliğin (`farms/{farmId}`) verilerini okuyabilir ve yazabilir.
   - Rol bazlı yetkilendirme (Admin, Veteriner, Çoban, Muhasebeci) ile kritik işlemler sınırlandırılmıştır.
   - Soft-delete kuralları gereği yetkisiz kalıcı silme işlemleri engellenmiştir.
