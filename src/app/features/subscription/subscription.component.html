@@ -1,3 +1,21 @@
+@if (paymentResult(); as r) {
+  <div class="mx-4 sm:mx-6 mt-4 p-4 rounded-2xl border flex items-start gap-3 text-sm"
+    [ngClass]="r === 'succeeded' ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200' : r === 'pending' ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200' : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'">
+    <mat-icon class="icon-size-5 shrink-0">{{ r === 'succeeded' ? 'check_circle' : r === 'pending' ? 'hourglass_top' : 'error' }}</mat-icon>
+    <div class="flex-1">
+      @if (r === 'succeeded') {
+        <strong>Ödemeniz alındı.</strong> Paketiniz aktifleştirildi. Teşekkür ederiz!
+      } @else if (r === 'pending') {
+        <strong>Ödemeniz kontrol ediliyor.</strong> Banka onayı birkaç saniye sürebilir, bu sayfa otomatik güncellenecek.
+      } @else {
+        <strong>Ödeme tamamlanamadı.</strong> Kartınızdan çekim yapılmadı. Tekrar deneyebilir veya farklı bir kart kullanabilirsiniz.
+      }
+    </div>
+    <button type="button" (click)="paymentResult.set(null)" class="p-1 rounded-lg hover:bg-black/5 cursor-pointer" aria-label="Kapat">
+      <mat-icon class="icon-size-4">close</mat-icon>
+    </button>
+  </div>
+}
 <div class="min-h-full p-4 sm:p-6 lg:p-8 space-y-8 max-w-7xl mx-auto">
   <!-- EXPIRED TRIAL CALLOUT BANNER -->
   @if (subService.isExpired()) {
@@ -407,94 +425,51 @@
           </div>
         </div>
 
-        <!-- Payment Method Selection -->
-        <div class="space-y-2">
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Ödeme Yöntemi:
-          </label>
-          <div class="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              (click)="selectedPaymentMethod.set('credit_card')"
-              class="p-3 rounded-xl border-2 flex items-center gap-2.5 text-xs font-bold transition-all cursor-pointer"
-              [ngClass]="selectedPaymentMethod() === 'credit_card' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'"
-            >
-              <mat-icon class="icon-size-4">credit_card</mat-icon>
-              <span>Kredi / Banka Kartı</span>
-            </button>
-
-            <button
-              type="button"
-              (click)="selectedPaymentMethod.set('bank_transfer')"
-              class="p-3 rounded-xl border-2 flex items-center gap-2.5 text-xs font-bold transition-all cursor-pointer"
-              [ngClass]="selectedPaymentMethod() === 'bank_transfer' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'"
-            >
-              <mat-icon class="icon-size-4">account_balance</mat-icon>
-              <span>Havale / EFT</span>
-            </button>
+        <!-- Fatura / Alıcı Bilgileri (kart bilgileri PayTR'nin güvenli sayfasında girilir) -->
+        <div class="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-xs">
+          <div class="font-bold text-slate-700 dark:text-slate-200">Fatura bilgileri</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-name">Ad</label>
+              <input id="buyer-name" type="text" autocomplete="given-name" [(ngModel)]="buyer.name" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-surname">Soyad</label>
+              <input id="buyer-surname" type="text" autocomplete="family-name" [(ngModel)]="buyer.surname" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-tckn">T.C. Kimlik No</label>
+              <input id="buyer-tckn" type="text" inputmode="numeric" maxlength="11" [(ngModel)]="buyer.identityNumber" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-phone">Cep Telefonu</label>
+              <input id="buyer-phone" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" [(ngModel)]="buyer.gsmNumber" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-email">E-posta</label>
+            <input id="buyer-email" type="email" autocomplete="email" [(ngModel)]="buyer.email" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2 space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-address">Adres</label>
+              <input id="buyer-address" type="text" autocomplete="street-address" [(ngModel)]="buyer.address" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300" for="buyer-city">Şehir</label>
+              <input id="buyer-city" type="text" autocomplete="address-level1" [(ngModel)]="buyer.city" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
+          </div>
+          @if (formError()) {
+            <div class="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ formError() }}</div>
+          }
+          <div class="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <mat-icon class="icon-size-4 text-emerald-500 shrink-0">lock</mat-icon>
+            <span>Kart bilgilerinizi bir sonraki adımda PayTR'nin güvenli ödeme sayfasında girersiniz. Kart bilgileriniz Odivon'a iletilmez ve saklanmaz.</span>
           </div>
         </div>
-
-        <!-- Payment Form Mock -->
-        @if (selectedPaymentMethod() === 'credit_card') {
-          <div class="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-xs">
-            <div class="space-y-1">
-              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">Kart Üzerindeki İsim</label>
-              <input
-                type="text"
-                [(ngModel)]="cardForm.cardHolder"
-                class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                placeholder="Ahmet Yılmaz"
-              />
-            </div>
-            <div class="space-y-1">
-              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">Kart Numarası</label>
-              <input
-                type="text"
-                [(ngModel)]="cardForm.cardNumber"
-                class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
-                placeholder="**** **** **** 4242"
-              />
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="space-y-1">
-                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">Son Kullanma</label>
-                <input
-                  type="text"
-                  [(ngModel)]="cardForm.expiry"
-                  class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-center"
-                  placeholder="AA/YY"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">CVV / CVC</label>
-                <input
-                  type="text"
-                  [(ngModel)]="cardForm.cvv"
-                  class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-center"
-                  placeholder="***"
-                />
-              </div>
-            </div>
-          </div>
-        } @else {
-          <!-- Bank Transfer Info -->
-          <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-xs space-y-2 text-amber-900 dark:text-amber-200">
-            <div class="font-bold flex items-center gap-1.5">
-              <mat-icon class="icon-size-4 text-amber-500">info</mat-icon>
-              <span>Banka Havale / EFT Bilgileri</span>
-            </div>
-            <div class="font-mono text-[11px] space-y-1 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800/40">
-              <div><strong>Banka:</strong> Garanti BBVA</div>
-              <div><strong>Alıcı:</strong> Odivon Teknoloji A.Ş.</div>
-              <div><strong>IBAN:</strong> TR12 0006 2000 0001 2345 6789 01</div>
-              <div><strong>Açıklama:</strong> Çiftlik ID: {{ farmContext.activeFarmId() }}</div>
-            </div>
-            <p class="text-[11px]">
-              Ödemeyi tamamladıktan sonra paketi aktif et butonuna basarak dekont teyidi ile anında aktivasyon sağlayabilirsiniz.
-            </p>
-          </div>
-        }
 
         <!-- Actions -->
         <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
@@ -514,7 +489,7 @@
             @if (isProcessing()) {
               <div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
             }
-            <span>Ödemeyi Tamamla & Paketi Aktif Et</span>
+            <span>Güvenli Ödemeye Geç</span>
           </button>
         </div>
       </div>

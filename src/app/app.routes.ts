@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { authGuard, guestGuard, roleGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -33,6 +34,14 @@ export const routes: Routes = [
           import('./features/auth/verify-email/verify-email.component').then((m) => m.VerifyEmailComponent),
       },
     ],
+  },
+  {
+    // PayTR abonelik ödemesinden dönüş (Main API: {origin}/subscription-result?paymentSession=&status=)
+    path: 'subscription-result',
+    redirectTo: ({ queryParams }) => {
+      const router = inject(Router);
+      return router.createUrlTree(['/abonelik'], { queryParams });
+    },
   },
   {
     path: 'kurban-odeme',

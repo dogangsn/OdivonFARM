@@ -10,6 +10,10 @@ import { AnimalService } from '../../core/services/animal.service';
 import { FarmMemberService } from '../../core/services/farm-member.service';
 import { FarmContextService } from '../../core/services/farm-context.service';
 import { AlertService } from '../../core/services/alert.service';
+import { ApiService } from '../../core/http/api.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import {
   PlanId,
   BillingCycle,
@@ -30,6 +34,11 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
   private animalService = inject(AnimalService);
   private memberService = inject(FarmMemberService);
   private alertService = inject(AlertService);
+  private api = inject(ApiService);
+  private auth = inject(AuthService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   private subs: Subscription[] = [];
 
@@ -43,15 +52,21 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
   // Upgrade Modal State
   isUpgradeModalOpen = signal<boolean>(false);
   selectedPlanForUpgrade = signal<PlanDefinition | null>(null);
-  selectedPaymentMethod = signal<'credit_card' | 'bank_transfer'>('credit_card');
   isProcessing = signal<boolean>(false);
+  formError = signal<string>('');
 
-  // Fake Credit Card Form Model
-  cardForm = {
-    cardHolder: '',
-    cardNumber: '',
-    expiry: '',
-    cvv: '',
+  /** PayTR dönüşünde gösterilen sonuç: succeeded | pending | failed */
+  paymentResult = signal<'succeeded' | 'pending' | 'failed' | null>(null);
+
+  /** Fatura / alıcı bilgileri (kart bilgisi PayTR sayfasında girilir) */
+  buyer = {
+    name: '',
+    surname: '',
+    identityNumber: '',
+    email: '',
+    gsmNumber: '',
+    address: '',
+    city: '',
   };
 
   // Plan Catalog (excluding trial for direct purchase)
@@ -93,12 +108,21 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
     },
     {
       q: 'Faturam kurumsal şirketim adına kesilebilir mi?',
-      a: 'Evet, fatura bilgileriniz çiftlik unvanınız ve vergi numaranız üzerinden e-Fatura veya e-Arşiv fatura olarak sistem tarafından otomatik kesilip e-posta adresinize iletilir.',
+      a: 'Faturanız ödeme sırasında girdiğiniz fatura bilgileriyle düzenlenir.',
       open: false,
     },
   ];
 
   ngOnInit() {
+    // PayTR ödeme sayfasından dönüş: /abonelik?paymentSession=...&status=...
+    const params = this.route.snapshot.queryParamMap;
+    const sessionId = params.get('paymentSession');
+    if (sessionId) {
+      this.paymentResult.set('pending');
+      this.router.navigate([], { queryParams: {}, replaceUrl: true });
+      this.pollPayment(sessionId, 0);
+    }
+
     // 1. Hayvan sayısını dinle
     this.subs.push(
       this.animalService.list().subscribe({
@@ -118,6 +142,7 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.subs.forEach((s) => s.unsubscribe());
+    if (this.pollTimer) clearTimeout(this.pollTimer);
   }
 
   toggleFaq(index: number) {
@@ -140,14 +165,18 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
     return plan.monthlyPrice;
   }
 
-  openUpgradeModal(plan: PlanDefinition) {
+  async openUpgradeModal(plan: PlanDefinition) {
     this.selectedPlanForUpgrade.set(plan);
-    this.cardForm = {
-      cardHolder: this.farmContext.activeFarm()?.name || '',
-      cardNumber: '**** **** **** 4242',
-      expiry: '12/28',
-      cvv: '***',
-    };
+    this.formError.set('');
+    if (!this.buyer.email) {
+      const user = await firstValueFrom(this.auth.authState$).catch(() => null);
+      const parts = (user?.displayName || '').trim().split(/\s+/).filter(Boolean);
+      this.buyer.email = user?.email || '';
+      if (!this.buyer.name && parts.length) {
+        this.buyer.surname = parts.length > 1 ? parts.pop()! : '';
+        this.buyer.name = parts.join(' ');
+      }
+    }
     this.isUpgradeModalOpen.set(true);
   }
 
@@ -156,31 +185,78 @@ export class SubscriptionComponent implements OnInit, OnDestroy {
     this.selectedPlanForUpgrade.set(null);
   }
 
+  private validateBuyer(): string {
+    const b = this.buyer;
+    if (!b.name.trim() || !b.surname.trim()) return 'Ad ve soyad zorunludur.';
+    if (!/^[1-9]\d{10}$/.test(b.identityNumber.trim())) return 'T.C. kimlik numarası 11 haneli olmalıdır.';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim())) return 'Geçerli bir e-posta adresi giriniz.';
+    if (b.gsmNumber.replace(/\D/g, '').length < 10) return 'Geçerli bir cep telefonu giriniz.';
+    if (b.address.trim().length < 5) return 'Fatura adresi zorunludur.';
+    if (!b.city.trim()) return 'Şehir zorunludur.';
+    return '';
+  }
+
+  /** Sunucuda sipariş açar, PayTR ödeme sayfasını oluşturur ve kullanıcıyı oraya yönlendirir. */
   async confirmUpgrade() {
     const plan = this.selectedPlanForUpgrade();
     if (!plan) return;
+    const error = this.validateBuyer();
+    this.formError.set(error);
+    if (error) return;
 
     this.isProcessing.set(true);
-
     try {
-      // Ödeme simülasyonu & Firestore plan güncelleme
-      await this.subService.changePlan(
-        plan.id,
-        this.billingCycle(),
-        this.selectedPaymentMethod()
-      );
-
-      this.alertService.toastSuccess(
-        `Tebrikler! Çiftlik aboneliğiniz "${plan.name}" paketine başarıyla yükseltildi.`
-      );
-      this.closeUpgradeModal();
+      const order = await this.api.post<{ id: string }>('/payments/saas-orders', {
+        planId: plan.id,
+        billingCycle: this.billingCycle(),
+      });
+      const b = this.buyer;
+      const session = await this.api.post<{ id: string; paymentPageUrl?: string | null }>('/payments/checkout', {
+        source: 'saas_subscription',
+        sourceId: order.id,
+        name: b.name.trim(),
+        surname: b.surname.trim(),
+        identityNumber: b.identityNumber.trim(),
+        email: b.email.trim(),
+        gsmNumber: b.gsmNumber.trim(),
+        address: b.address.trim(),
+        city: b.city.trim(),
+        country: 'Turkey',
+      });
+      if (!session?.paymentPageUrl) throw new Error('Ödeme sayfası oluşturulamadı.');
+      window.location.href = session.paymentPageUrl;
     } catch (err: any) {
-      this.alertService.error(
-        'Abonelik Güncellenemedi',
-        err?.message || 'Abonelik işlemi sırasında bir hata oluştu.'
-      );
-    } finally {
       this.isProcessing.set(false);
+      const message = String(err?.message || '');
+      this.alertService.error(
+        'Ödeme başlatılamadı',
+        /owner/i.test(message)
+          ? 'Paket satın alma işlemini yalnızca çiftlik sahibi yapabilir.'
+          : /not available yet/i.test(message)
+            ? 'Online ödeme şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.'
+            : message || 'Ödeme sayfası açılırken bir hata oluştu.'
+      );
+    }
+  }
+
+  /** PayTR sonucu bildirimle gelir; oturum durumunu birkaç kez kontrol eder. */
+  private async pollPayment(sessionId: string, attempt: number) {
+    try {
+      const session = await this.api.get<{ status: string }>(`/payments/sessions/${encodeURIComponent(sessionId)}`);
+      if (session.status === 'succeeded') {
+        this.paymentResult.set('succeeded');
+        await this.subService.load();
+        return;
+      }
+      if (session.status === 'failed' || session.status === 'abandoned') {
+        this.paymentResult.set('failed');
+        return;
+      }
+    } catch {
+      // geçici hata: tekrar dene
+    }
+    if (attempt < 20) {
+      this.pollTimer = setTimeout(() => this.pollPayment(sessionId, attempt + 1), 3000);
     }
   }
 }
