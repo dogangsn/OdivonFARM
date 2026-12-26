@@ -36,6 +36,8 @@
         window.gtag = function () {
           dataLayer.push(arguments);
         };
+        // Şifre belirleme sayfasının adresi tek kullanımlık kod taşır: Analytics'e gönderilmez.
+        if (location.pathname.indexOf('/sifre-belirle') === 0) window['ga-disable-G-7VG6C5TMYR'] = true;
         gtag('js', new Date());
         gtag('config', 'G-7VG6C5TMYR');
       }

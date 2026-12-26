@@ -1,8 +1,6 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { FarmCrudService } from './farm-crud.service';
 import { FarmMember, AppRole } from '../models/farm.model';
-import { EmailService } from './email.service';
-import { AuthService } from '../auth/auth.service';
 
 /**
  * Çiftlik üyeleri Main API'de aynı çiftliğe (tenant) bağlı kullanıcılardır; üye kartı
@@ -11,16 +9,13 @@ import { AuthService } from '../auth/auth.service';
  */
 @Injectable({ providedIn: 'root' })
 export class FarmMemberService extends FarmCrudService<FarmMember> {
-  private emailService = inject(EmailService);
-  private authService = inject(AuthService);
-
   constructor() {
     super('members');
   }
 
   /**
-   * Çiftliğe yeni bir kullanıcı/üye ekler: sunucu hesabı oluşturur, kullanıcı ilk girişte
-   * "Şifremi Unuttum" ile şifresini belirler. Aynı e-postayla kayıtlı bir hesap varsa hata döner.
+   * Çiftliğe yeni bir kullanıcı/üye ekler: sunucu hesabı oluşturur ve şifre belirleme bağlantısını
+   * e-postayla gönderir (`emailSent`: gitti mi). Aynı e-postayla kayıtlı bir hesap varsa hata döner.
    */
   async addFarmMember(member: {
     email: string;
@@ -30,10 +25,9 @@ export class FarmMemberService extends FarmCrudService<FarmMember> {
     title?: string;
     notes?: string;
     invitedBy?: string;
-  }): Promise<string> {
-    const cleanEmail = member.email.trim().toLowerCase();
-    const result = await this.api.post<{ id: string; resetLink: string }>('/farm/members', {
-      email: cleanEmail,
+  }): Promise<{ id: string; emailSent: boolean }> {
+    const result = await this.api.post<{ id: string; emailSent: boolean }>('/farm/members', {
+      email: member.email.trim().toLowerCase(),
       displayName: member.displayName.trim(),
       role: member.role,
       phone: member.phone?.trim() || undefined,
@@ -42,23 +36,7 @@ export class FarmMemberService extends FarmCrudService<FarmMember> {
     });
     this.refresh();
 
-    // Davet e-postasını arka planda asenkron olarak kuyruğa ekle
-    const activeFarm = this.farmContext.activeFarm();
-    const currentUser = this.authService.currentUser;
-    const farmName = activeFarm?.name || this.farmContext.cachedFarmName() || 'Çiftlik';
-    const invitedByName = currentUser?.displayName || currentUser?.email || 'Çiftlik Yöneticisi';
-
-    this.emailService
-      .sendInvitationEmail({
-        email: cleanEmail,
-        displayName: member.displayName.trim(),
-        farmName,
-        role: member.role,
-        invitedByName,
-      })
-      .catch((err) => console.warn('[FarmMemberService] Davet e-postası kuyruğa eklenemedi:', err));
-
-    return result.id;
+    return { id: result.id, emailSent: result.emailSent };
   }
 
   /** Üyenin iletişim bilgilerini (ad, telefon, unvan, not) günceller. */

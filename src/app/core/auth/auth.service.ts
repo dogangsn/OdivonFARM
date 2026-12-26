@@ -3,7 +3,6 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
   User,
@@ -16,6 +15,7 @@ import { ApiError } from '../http/api-error';
 import { FarmContextService } from '../services/farm-context.service';
 import { SeedService } from '../services/seed.service';
 import { AuditService } from '../services/audit.service';
+import { PasswordLinks } from './password-links';
 
 /** Giriş/kayıt sonrası e-posta doğrulanmamışsa fırlatılır; ekran doğrulama sayfasına yönlendirir. */
 export class EmailNotVerifiedError extends Error {
@@ -61,6 +61,7 @@ export class AuthService {
   private farmContext = inject(FarmContextService);
   private seedService = inject(SeedService);
   private auditService = inject(AuditService);
+  private passwordLinks = inject(PasswordLinks);
   private get auth() {
     return getAuth();
   }
@@ -137,9 +138,9 @@ export class AuthService {
     return this.api.post<{ success: boolean }>('/identity/resend-verification', { email });
   }
 
-  /** Şifre sıfırlama e-postası gönderir */
+  /** Şifre sıfırlama e-postasını Main API gönderir; hesap olmasa da aynı yanıt döner. */
   resetPassword(email: string) {
-    return sendPasswordResetEmail(this.auth, email);
+    return this.passwordLinks.request(email);
   }
 
   /**

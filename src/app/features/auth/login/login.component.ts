@@ -73,17 +73,15 @@ export class LoginComponent {
     try {
       await this.auth.resetPassword(targetEmail);
       this.resetSuccess.set(
-        `Şifre sıfırlama bağlantısı "${targetEmail}" adresine gönderildi. Lütfen gelen kutunuzu ve spam klasörünüzü kontrol edin.`
+        `"${targetEmail}" adresine ait bir hesap varsa şifre sıfırlama bağlantısını gönderdik. Lütfen gelen kutunuzu ve spam klasörünüzü kontrol edin.`
       );
     } catch (e: any) {
       console.error('Şifre sıfırlama hatası:', e);
-      let msg = 'Şifre sıfırlama e-postası gönderilemedi.';
-      if (e?.code === 'auth/user-not-found') {
-        msg = 'Bu e-posta adresine kayıtlı kullanıcı bulunamadı.';
-      } else if (e?.code === 'auth/invalid-email') {
-        msg = 'Geçersiz e-posta formatı.';
-      }
-      this.resetError.set(msg);
+      this.resetError.set(
+        e?.status === 400
+          ? 'Geçersiz e-posta formatı.'
+          : 'Şifre sıfırlama bağlantısı istenemedi. Biraz sonra tekrar deneyin.'
+      );
     } finally {
       this.resetLoading.set(false);
     }

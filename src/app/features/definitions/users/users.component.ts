@@ -242,7 +242,7 @@ export class UsersComponent implements OnInit, OnDestroy {
 
         this.alertService.toastSuccess('Kullanıcı bilgileri başarıyla güncellendi.');
       } else {
-        await this.memberService.addFarmMember({
+        const { emailSent } = await this.memberService.addFarmMember({
           displayName: this.formModel.displayName.trim(),
           email: this.formModel.email.trim(),
           phone: this.formModel.phone.trim(),
@@ -251,7 +251,13 @@ export class UsersComponent implements OnInit, OnDestroy {
           notes: this.formModel.notes.trim(),
         });
 
-        this.alertService.toastSuccess(`"${this.formModel.displayName}" çiftliğe başarıyla eklendi.`);
+        if (emailSent) {
+          this.alertService.toastSuccess(`"${this.formModel.displayName}" eklendi, davet e-postası gönderildi.`);
+        } else {
+          this.alertService.toastWarning(
+            `"${this.formModel.displayName}" eklendi ama davet e-postası gönderilemedi. Giriş ekranındaki "Şifremi unuttum" ile şifresini belirleyebilir.`
+          );
+        }
       }
 
       this.closeModal();

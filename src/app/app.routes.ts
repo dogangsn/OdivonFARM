@@ -36,6 +36,12 @@ export const routes: Routes = [
     ],
   },
   {
+    // Şifre e-postalarının açtığı sayfa (?kod=); oturum açıkken de çalışır
+    path: 'sifre-belirle',
+    loadComponent: () =>
+      import('./features/auth/set-password/set-password.component').then((m) => m.SetPasswordComponent),
+  },
+  {
     // PayTR abonelik ödemesinden dönüş (Main API: {origin}/subscription-result?paymentSession=&status=)
     path: 'subscription-result',
     redirectTo: ({ queryParams }) => {
