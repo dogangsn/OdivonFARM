@@ -101,8 +101,8 @@
           </span>
 
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold"
-            [ngClass]="dailyBriefingSummary().todayTreatments.length > 0 ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'">
-            <span>💉 {{ dailyBriefingSummary().todayTreatments.length }} Sağlık / Aşı</span>
+            [ngClass]="dailyBriefingSummary().todayTreatments.length + dailyBriefingSummary().dueDoses.length > 0 ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'">
+            <span>💉 {{ dailyBriefingSummary().todayTreatments.length + dailyBriefingSummary().dueDoses.length }} Sağlık / Aşı</span>
           </span>
 
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold"

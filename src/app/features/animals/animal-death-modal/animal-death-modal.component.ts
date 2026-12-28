@@ -7,6 +7,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { Animal, AnimalSaleRecord } from '../../../core/models';
 import { AnimalService } from '../../../core/services/animal.service';
 import { AnimalMovementService } from '../../../core/services/animal-movement.service';
+import { WithdrawalGuardService } from '../../../core/services/withdrawal-guard.service';
 import { AlertService } from '../../../core/services/alert.service';
 import { DiseaseService } from '../../../core/services/definitions/disease.service';
 import { AccountService } from '../../../core/services/definitions/account.service';
@@ -604,6 +605,7 @@ export class AnimalDeathModalComponent implements OnChanges {
   private diseaseService = inject(DiseaseService);
   private accountService = inject(AccountService);
   private alertService = inject(AlertService);
+  private withdrawalGuard = inject(WithdrawalGuardService);
 
   activeTab = signal<'olum' | 'kesim' | 'satis'>('olum');
   errorMessage = signal<string | null>(null);
@@ -838,6 +840,7 @@ export class AnimalDeathModalComponent implements OnChanges {
     this.errorMessage.set(null);
 
     const isExisting = this.isAlreadySlaughtered();
+    if (!isExisting && !(await this.withdrawalGuard.confirm([this.animal], 'meat', this.slaughterDate, 'kesim kaydına'))) return;
     const confirmed = await this.alertService.confirm(
       isExisting ? 'Kesim Bilgilerini Güncelle' : 'Kesim Kaydını Onayla',
       isExisting
@@ -928,6 +931,7 @@ export class AnimalDeathModalComponent implements OnChanges {
     const accountTitle = selectedAccount?.title || (this.saleAccountId === 'diger' ? (this.customAccountTitle.trim() || 'Genel Müşteri') : 'Belirtilmedi');
 
     const isExisting = this.isAlreadySold();
+    if (!isExisting && !(await this.withdrawalGuard.confirm([this.animal], 'meat', this.saleDate, 'satış kaydına'))) return;
     const confirmed = await this.alertService.confirm(
       isExisting ? 'Satış Bilgilerini Güncelle' : 'Satış Kaydını Onayla',
       isExisting

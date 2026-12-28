@@ -59,6 +59,78 @@
   <!-- Main Area -->
   <div class="flex-auto p-6 md:p-8 space-y-6 max-w-screen-xl mx-auto w-full bg-default pb-16">
 
+    <!-- Görünüm seçimi -->
+    <div class="flex items-center gap-2">
+      <button type="button" (click)="view.set('records')" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+        [class]="view() === 'records' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-default'">Kayıtlar</button>
+      <button type="button" (click)="view.set('calendar')" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+        [class]="view() === 'calendar' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-default'">
+        Aşı takvimi ({{ dueDoses().length }})
+      </button>
+      @if (overdueCount() > 0) {
+        <span class="text-xs font-semibold text-rose-600">{{ overdueCount() }} doz gecikti</span>
+      }
+    </div>
+
+    @if (view() === 'calendar') {
+      <div class="bg-card rounded-2xl border border-gray-200/80 dark:border-gray-700/60 overflow-hidden">
+        <div class="p-4 text-sm font-bold text-default border-b border-gray-100 dark:border-gray-700/60">Uygulanacak dozlar</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-gray-50 dark:bg-slate-800/60 text-secondary">
+              <tr>
+                <th class="py-3 px-4">Tarih</th><th class="py-3 px-4">Küpe</th><th class="py-3 px-4">Aşı / Tedavi</th>
+                <th class="py-3 px-4">Tekrar</th><th class="py-3 px-4 text-right">İşlem</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-700/50">
+              @for (dose of dueDoses(); track dose.treatment.id) {
+                <tr>
+                  <td class="py-3 px-4 whitespace-nowrap">
+                    <div class="font-bold text-default">{{ formatDay(dose.dueDate) }}</div>
+                    <div class="font-semibold" [class]="dose.daysLeft < 0 ? 'text-rose-600' : dose.daysLeft <= 7 ? 'text-amber-600' : 'text-secondary'">{{ dueLabel(dose.daysLeft) }}</div>
+                  </td>
+                  <td class="py-3 px-4 font-mono font-bold text-default">{{ getAnimalTag(dose.treatment.animalId) }}</td>
+                  <td class="py-3 px-4 text-default">
+                    {{ getTreatmentTypeName(dose.treatment.treatmentTypeId) }}{{ dose.treatment.diseaseId ? ' / ' + getDiseaseName(dose.treatment.diseaseId) : '' }}
+                    @if (dose.treatment.dosage) { <div class="text-secondary">{{ dose.treatment.dosage }}</div> }
+                  </td>
+                  <td class="py-3 px-4 text-secondary whitespace-nowrap">{{ dose.treatment.repeatIntervalDays ? dose.treatment.repeatIntervalDays + ' günde bir' : 'Tek doz' }}</td>
+                  <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
+                    <button type="button" (click)="removeFromCalendar(dose)" class="text-secondary underline cursor-pointer">Takvimden çıkar</button>
+                    <button type="button" (click)="openDoseDrawer(dose)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Uygulandı</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="p-10 text-center text-secondary">Planlanmış doz yok. Tedavi kaydına "Sonraki doz tarihi" girdiğinizde burada görünür.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-card rounded-2xl border border-gray-200/80 dark:border-gray-700/60 overflow-hidden">
+        <div class="p-4 text-sm font-bold text-default border-b border-gray-100 dark:border-gray-700/60">İlaç arınması süren hayvanlar ({{ activeWithdrawals().length }})</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-gray-50 dark:bg-slate-800/60 text-secondary">
+              <tr><th class="py-3 px-4">Küpe</th><th class="py-3 px-4">Et temiz tarihi</th><th class="py-3 px-4">Süt temiz tarihi</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-700/50">
+              @for (w of activeWithdrawals(); track w.animal.id) {
+                <tr>
+                  <td class="py-3 px-4 font-mono font-bold text-default">{{ w.animal.farmTagNo }}</td>
+                  <td class="py-3 px-4 text-default">{{ clearLabel(w.meat) }}</td>
+                  <td class="py-3 px-4 text-default">{{ clearLabel(w.milk) }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="3" class="p-10 text-center text-secondary">Arınma süresi devam eden hayvan yok.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    } @else {
     <!-- Search and Filters Bar -->
     <div class="p-4 rounded-2xl bg-card shadow-sm border border-gray-200/80 dark:border-gray-700/60 flex flex-col md:flex-row items-center gap-3">
       <!-- Search Input -->
@@ -253,6 +325,7 @@
         </button>
       </div>
     }
+    }
 
   </div>
 
@@ -269,7 +342,7 @@
         <div class="p-6 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
           <div>
             <h2 class="text-xl font-extrabold tracking-tight text-default">
-              {{ isEditing() ? 'Tedavi / Aşı Kaydını Düzenle' : 'Yeni Tedavi / Aşı Kaydı' }}
+              {{ isEditing() ? 'Tedavi / Aşı Kaydını Düzenle' : completing() ? 'Planlanan Dozu Kaydet' : 'Yeni Tedavi / Aşı Kaydı' }}
             </h2>
             <p class="text-xs text-secondary mt-0.5">
               İşlem yapılan hayvan, aşı/ilaç türü ve dozaj bilgilerini giriniz.
@@ -312,7 +385,7 @@
               <input
                 type="date"
                 [ngModel]="form().date"
-                (ngModelChange)="updateFormField('date', $event)"
+                (ngModelChange)="updateSchedule('date', $event)"
                 class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-default font-medium" />
             </div>
 
@@ -394,6 +467,42 @@
                 <span class="text-[10px] font-bold text-amber-700 dark:text-amber-400">Veteriner Gideri</span>
               </div>
             }
+          </div>
+
+          <!-- Arınma süresi -->
+          <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div>
+              <div class="text-xs font-bold text-default">İlaç arınma süresi</div>
+              <p class="text-[11px] text-secondary mt-0.5">Prospektüste yazan gün sayısını girin. Süre dolmadan satış, kesim veya süt kaydında uyarı çıkar.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="meatWithdrawal" class="block text-xs font-semibold text-default mb-1">Et (gün)</label>
+                <input id="meatWithdrawal" type="number" min="0" step="1" [ngModel]="form().meatWithdrawalDays" (ngModelChange)="updateFormField('meatWithdrawalDays', $event)" placeholder="Örn: 28" class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-default" />
+              </div>
+              <div>
+                <label for="milkWithdrawal" class="block text-xs font-semibold text-default mb-1">Süt (gün)</label>
+                <input id="milkWithdrawal" type="number" min="0" step="1" [ngModel]="form().milkWithdrawalDays" (ngModelChange)="updateFormField('milkWithdrawalDays', $event)" placeholder="Örn: 4" class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-default" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Sonraki doz -->
+          <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div>
+              <div class="text-xs font-bold text-default">Sonraki doz</div>
+              <p class="text-[11px] text-secondary mt-0.5">Tarih girerseniz doz aşı takvimine eklenir. Tekrar aralığı, her uygulamadan sonra yeni tarihi hesaplar.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="repeatDays" class="block text-xs font-semibold text-default mb-1">Tekrar aralığı (gün)</label>
+                <input id="repeatDays" type="number" min="0" step="1" [ngModel]="form().repeatIntervalDays" (ngModelChange)="updateSchedule('repeatIntervalDays', $event)" placeholder="Örn: 180" class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-default" />
+              </div>
+              <div>
+                <label for="nextDue" class="block text-xs font-semibold text-default mb-1">Sonraki doz tarihi</label>
+                <input id="nextDue" type="date" [ngModel]="form().nextDueDate" (ngModelChange)="updateFormField('nextDueDate', $event)" class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-default" />
+              </div>
+            </div>
           </div>
 
           <!-- Field 5: Notlar -->

@@ -15,7 +15,33 @@ import { AlertService } from '../../core/services/alert.service';
 
 import { VetAssistantModalComponent } from './components/vet-assistant-modal/vet-assistant-modal.component';
 import { AccountingTransactionService } from '../../core/services/accounting-transaction.service';
-import { AccountingTransaction } from '../../core/models/inventory.model';
+import {
+  ActiveWithdrawal,
+  DueDose,
+  activeWithdrawal,
+  addDays,
+  dueDoses,
+  dueLabel,
+  formatDay,
+  toDay,
+  today,
+} from '../../core/services/treatment-schedule';
+
+interface TreatmentForm {
+  animalId: string;
+  treatmentTypeId: string;
+  diseaseId?: string;
+  date: string;
+  dosage?: string;
+  performedBy?: string;
+  cost?: number;
+  addToAccounting: boolean;
+  note?: string;
+  meatWithdrawalDays: number | null;
+  milkWithdrawalDays: number | null;
+  repeatIntervalDays: number | null;
+  nextDueDate: string;
+}
 
 @Component({
   selector: 'app-treatments',
@@ -72,17 +98,16 @@ export class TreatmentsComponent {
       if (match) matchedDiseaseId = match.id!;
     }
 
-    this.form.set({
-      animalId: event.animalId || (this.animals().length > 0 ? this.animals()[0].id! : ''),
-      treatmentTypeId: this.treatmentTypes().length > 0 ? this.treatmentTypes()[0].id! : '',
-      diseaseId: matchedDiseaseId,
-      date: new Date().toISOString().substring(0, 10),
-      dosage: '',
-      performedBy: 'Veteriner Kliniği / Acil Triyaj',
-      cost: undefined,
-      addToAccounting: true,
-      note: event.note,
-    });
+    this.completing.set(null);
+    this.form.set(
+      this.emptyForm({
+        animalId: event.animalId || this.animals()[0]?.id || '',
+        treatmentTypeId: this.treatmentTypes()[0]?.id || '',
+        diseaseId: matchedDiseaseId,
+        performedBy: 'Veteriner Kliniği / Acil Triyaj',
+        note: event.note,
+      }),
+    );
 
     this.showDrawer.set(true);
   }
@@ -99,27 +124,56 @@ export class TreatmentsComponent {
   readonly errorMessage = signal<string | null>(null);
 
   // Form Model
-  readonly form = signal<{
-    animalId: string;
-    treatmentTypeId: string;
-    diseaseId?: string;
-    date: string;
-    dosage?: string;
-    performedBy?: string;
-    cost?: number;
-    addToAccounting: boolean;
-    note?: string;
-  }>({
-    animalId: '',
-    treatmentTypeId: '',
-    diseaseId: '',
-    date: new Date().toISOString().substring(0, 10),
-    dosage: '',
-    performedBy: '',
-    cost: undefined,
-    addToAccounting: true,
-    note: '',
+  readonly form = signal<TreatmentForm>(this.emptyForm());
+
+  private emptyForm(change: Partial<TreatmentForm> = {}): TreatmentForm {
+    return {
+      animalId: '',
+      treatmentTypeId: '',
+      diseaseId: '',
+      date: today(),
+      dosage: '',
+      performedBy: '',
+      cost: undefined,
+      addToAccounting: true,
+      note: '',
+      meatWithdrawalDays: null,
+      milkWithdrawalDays: null,
+      repeatIntervalDays: null,
+      nextDueDate: '',
+      ...change,
+    };
+  }
+
+  // Aşı takvimi ve arınma
+  readonly view = signal<'records' | 'calendar'>('records');
+  /** Takvimden "Uygulandı" ile açılan formun dayandığı önceki doz */
+  readonly completing = signal<Treatment | null>(null);
+  readonly dueLabel = dueLabel;
+  readonly formatDay = formatDay;
+
+  readonly dueDoses = computed(() => {
+    const active = new Set(this.animals().filter((a) => a.status === 'aktif').map((a) => a.id!));
+    return dueDoses(this.treatments() || [], active);
   });
+  readonly overdueCount = computed(() => this.dueDoses().filter((d) => d.daysLeft < 0).length);
+
+  readonly activeWithdrawals = computed(() => {
+    const list = this.treatments() || [];
+    const treated = new Set(list.filter((t) => t.meatWithdrawalDays || t.milkWithdrawalDays).map((t) => t.animalId));
+    return this.animals()
+      .filter((a) => a.status === 'aktif' && treated.has(a.id!))
+      .map((animal) => ({
+        animal,
+        meat: activeWithdrawal(list, animal.id!, 'meat'),
+        milk: activeWithdrawal(list, animal.id!, 'milk'),
+      }))
+      .filter((x) => x.meat || x.milk);
+  });
+
+  clearLabel(w: ActiveWithdrawal | null): string {
+    return w ? formatDay(w.clearDate) : '—';
+  }
 
   // Map helpers
   readonly animalMap = computed(() => {
@@ -266,17 +320,11 @@ export class TreatmentsComponent {
     this.editingId.set(null);
     this.errorMessage.set(null);
     this.isDirty.set(false);
-    const initial = {
-      animalId: this.animals().length > 0 ? this.animals()[0].id! : '',
-      treatmentTypeId: this.treatmentTypes().length > 0 ? this.treatmentTypes()[0].id! : '',
-      diseaseId: '',
-      date: new Date().toISOString().substring(0, 10),
-      dosage: '',
-      performedBy: '',
-      cost: undefined as number | undefined,
-      addToAccounting: true,
-      note: '',
-    };
+    this.completing.set(null);
+    const initial = this.emptyForm({
+      animalId: this.animals()[0]?.id || '',
+      treatmentTypeId: this.treatmentTypes()[0]?.id || '',
+    });
     this.form.set(initial);
     this.initialSnapshot = JSON.stringify(initial);
     this.showDrawer.set(true);
@@ -287,7 +335,8 @@ export class TreatmentsComponent {
     this.editingId.set(treatment.id || null);
     this.errorMessage.set(null);
     this.isDirty.set(false);
-    const initial = {
+    this.completing.set(null);
+    const initial: TreatmentForm = {
       animalId: treatment.animalId,
       treatmentTypeId: treatment.treatmentTypeId,
       diseaseId: treatment.diseaseId || '',
@@ -297,10 +346,62 @@ export class TreatmentsComponent {
       cost: treatment.cost,
       addToAccounting: !treatment.isAccountingSynced,
       note: treatment.note || '',
+      meatWithdrawalDays: treatment.meatWithdrawalDays ?? null,
+      milkWithdrawalDays: treatment.milkWithdrawalDays ?? null,
+      repeatIntervalDays: treatment.repeatIntervalDays ?? null,
+      nextDueDate: toDay(treatment.nextDueDate) || '',
     };
     this.form.set(initial);
     this.initialSnapshot = JSON.stringify(initial);
     this.showDrawer.set(true);
+  }
+
+  /** Takvimdeki doz uygulandı: önceki kaydın bilgileriyle yeni kayıt formu açar. */
+  openDoseDrawer(dose: DueDose) {
+    const prev = dose.treatment;
+    const repeat = prev.repeatIntervalDays ?? null;
+    this.isEditing.set(false);
+    this.editingId.set(null);
+    this.errorMessage.set(null);
+    this.isDirty.set(false);
+    this.completing.set(prev);
+    const initial = this.emptyForm({
+      animalId: prev.animalId,
+      treatmentTypeId: prev.treatmentTypeId,
+      diseaseId: prev.diseaseId || '',
+      dosage: prev.dosage || '',
+      performedBy: prev.performedBy || '',
+      meatWithdrawalDays: prev.meatWithdrawalDays ?? null,
+      milkWithdrawalDays: prev.milkWithdrawalDays ?? null,
+      repeatIntervalDays: repeat,
+      nextDueDate: repeat ? addDays(today(), repeat) : '',
+    });
+    this.form.set(initial);
+    this.initialSnapshot = JSON.stringify(initial);
+    this.showDrawer.set(true);
+  }
+
+  async removeFromCalendar(dose: DueDose) {
+    const confirmed = await this.alertService.confirm(
+      'Takvimden Çıkar',
+      `${this.getAnimalTag(dose.treatment.animalId)} için planlanan doz takvimden çıkarılacak. Tedavi kaydı silinmez.`,
+      'Çıkar',
+    );
+    if (!confirmed) return;
+    try {
+      await this.treatmentService.update(dose.treatment.id!, { nextDueDate: null, repeatIntervalDays: null });
+    } catch (err: any) {
+      this.alertService.error('Hata', err?.message || 'Takvim güncellenemedi.');
+    }
+  }
+
+  /** Uygulama tarihi veya tekrar aralığı değişince sonraki doz gününü yeniden hesaplar. */
+  updateSchedule(field: 'date' | 'repeatIntervalDays', value: any) {
+    this.updateFormField(field, value);
+    const { date, repeatIntervalDays } = this.form();
+    if (date && Number(repeatIntervalDays) > 0) {
+      this.updateFormField('nextDueDate', addDays(date, Math.floor(Number(repeatIntervalDays))));
+    }
   }
 
   hasUnsavedChanges(): boolean {
@@ -348,11 +449,29 @@ export class TreatmentsComponent {
       return;
     }
 
+    if (!f.date) {
+      this.errorMessage.set('Lütfen uygulama tarihini giriniz.');
+      return;
+    }
+    const dayFields = [f.meatWithdrawalDays, f.milkWithdrawalDays, f.repeatIntervalDays];
+    if (dayFields.some((d) => d !== null && (!Number.isInteger(Number(d)) || Number(d) < 0))) {
+      this.errorMessage.set('Arınma ve tekrar süreleri tam gün sayısı olmalıdır.');
+      return;
+    }
+    if (f.nextDueDate && f.nextDueDate <= f.date) {
+      this.errorMessage.set('Sonraki doz tarihi, uygulama tarihinden sonra olmalıdır.');
+      return;
+    }
+
     this.isSaving.set(true);
     this.errorMessage.set(null);
 
     try {
       const payload: Partial<Treatment> = {
+        meatWithdrawalDays: f.meatWithdrawalDays,
+        milkWithdrawalDays: f.milkWithdrawalDays,
+        repeatIntervalDays: f.repeatIntervalDays || null,
+        nextDueDate: f.nextDueDate || null,
         animalId: f.animalId,
         treatmentTypeId: f.treatmentTypeId,
         diseaseId: f.diseaseId || undefined,
@@ -383,9 +502,25 @@ export class TreatmentsComponent {
       }
 
       if (this.isEditing() && this.editingId()) {
+        // Sonraki doz günü değiştiyse yeni tarih yeniden takvime girer
+        const before = this.treatments().find((t) => t.id === this.editingId());
+        if (toDay(before?.nextDueDate) !== payload.nextDueDate) payload.nextDoseTreatmentId = null;
         await this.treatmentService.update(this.editingId()!, payload);
       } else {
-        await this.treatmentService.create(payload as any);
+        const newId = await this.treatmentService.create(payload as any);
+        const previous = this.completing();
+        if (previous?.id) {
+          try {
+            await this.treatmentService.update(previous.id, { nextDoseTreatmentId: newId });
+          } catch {
+            this.closeDrawer();
+            this.alertService.warning(
+              'Takvim güncellenemedi',
+              'Yeni doz kaydedildi, ancak önceki doz takvimde bekliyor görünüyor. Tekrar "Uygulandı" demeyin; "Takvimden çıkar" ile kapatın.',
+            );
+            return;
+          }
+        }
       }
 
       this.closeDrawer();
@@ -437,6 +572,9 @@ export class TreatmentsComponent {
     if (!confirmed) return;
     try {
       await this.treatmentService.softDelete(id);
+      // Silinen kayıt planlı bir dozun uygulamasıysa o doz yeniden takvime döner
+      const previous = this.treatments().find((t) => t.nextDoseTreatmentId === id);
+      if (previous?.id) await this.treatmentService.update(previous.id, { nextDoseTreatmentId: null });
       this.alertService.toastSuccess('Tedavi kaydı başarıyla silindi');
     } catch (err: any) {
       this.alertService.error('Silme Başarısız', err.message);

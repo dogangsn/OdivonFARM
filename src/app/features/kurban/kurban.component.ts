@@ -11,6 +11,8 @@ import { KurbanService } from '../../core/services/kurban.service';
 import { AnimalService } from '../../core/services/animal.service';
 import { WeightRecordService } from '../../core/services/weight-record.service';
 import { FarmContextService } from '../../core/services/farm-context.service';
+import { WithdrawalGuardService } from '../../core/services/withdrawal-guard.service';
+import { today } from '../../core/services/treatment-schedule';
 import { AlertService } from '../../core/services/alert.service';
 import { EmailService } from '../../core/services/email.service';
 import { KurbanAnimal, KurbanHisse } from '../../core/models/kurban.model';
@@ -36,6 +38,7 @@ export class KurbanComponent {
   private farmContext = inject(FarmContextService);
   private alertService = inject(AlertService);
   private emailService = inject(EmailService);
+  private withdrawalGuard = inject(WithdrawalGuardService);
 
   readonly kurbanList = toSignal(this.kurbanService.list(), { initialValue: [] as KurbanAnimal[] });
   readonly animals = toSignal(this.animalService.list(), { initialValue: [] as Animal[] });
@@ -610,6 +613,7 @@ export class KurbanComponent {
     });
 
     if (!confirm.isConfirmed) return;
+    if (k.animalId && !(await this.withdrawalGuard.confirm([{ id: k.animalId, farmTagNo: k.tagNo }], 'meat', today(), 'kesim kaydına'))) return;
 
     try {
       await this.kurbanService.completeSlaughterAndRecord(k);

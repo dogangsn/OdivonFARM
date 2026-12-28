@@ -36,6 +36,15 @@ export interface Treatment extends BaseDoc {
   performedBy?: string;
   cost?: number;
   note?: string;
+  /** İlaç prospektüsündeki arınma süresi (gün). Boş: girilmedi, 0: arınma yok. */
+  meatWithdrawalDays?: number | null;
+  milkWithdrawalDays?: number | null;
+  /** Sonraki dozun günü (YYYY-MM-DD) */
+  nextDueDate?: string | null;
+  /** Düzenli tekrar aralığı (gün); doz uygulanınca sonraki tarih buna göre hesaplanır */
+  repeatIntervalDays?: number | null;
+  /** Sonraki doz uygulandıysa oluşan tedavi kaydı */
+  nextDoseTreatmentId?: string | null;
   isAccountingSynced?: boolean;
   accountingTransactionId?: string;
 }

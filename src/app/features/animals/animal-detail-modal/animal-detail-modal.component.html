@@ -76,6 +76,11 @@
                 >
                   ● {{ animal.status }}
                 </span>
+                @if (withdrawalText()) {
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+                    İlaç arınması: {{ withdrawalText() }}
+                  </span>
+                }
               </div>
 
               <!-- Secondary badges row -->
@@ -1221,6 +1226,19 @@
                         <span class="text-slate-400 block text-[11px]">Açıklama / Not</span>
                         <span class="font-medium text-slate-700 dark:text-slate-300 italic">{{ item.note || '—' }}</span>
                       </div>
+
+                      @if (item.meatWithdrawalDays != null || item.milkWithdrawalDays != null) {
+                        <div>
+                          <span class="text-slate-400 block text-[11px]">Arınma (et / süt)</span>
+                          <span class="font-semibold text-slate-800 dark:text-slate-200">{{ item.meatWithdrawalDays ?? '—' }} / {{ item.milkWithdrawalDays ?? '—' }} gün</span>
+                        </div>
+                      }
+                      @if (item.nextDueDate && !item.nextDoseTreatmentId) {
+                        <div>
+                          <span class="text-slate-400 block text-[11px]">Sonraki doz</span>
+                          <span class="font-semibold text-slate-800 dark:text-slate-200">{{ dayText(item.nextDueDate) }}</span>
+                        </div>
+                      }
                     </div>
                   </div>
                 }

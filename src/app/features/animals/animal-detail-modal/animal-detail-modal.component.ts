@@ -31,6 +31,7 @@ import {
   TreatmentType,
 } from '../../../core/models';
 
+import { formatDay, toDay, withdrawalText } from '../../../core/services/treatment-schedule';
 import { TreatmentService } from '../../../core/services/treatment.service';
 import { WeightRecordService } from '../../../core/services/weight-record.service';
 import { AnimalMovementService } from '../../../core/services/animal-movement.service';
@@ -214,6 +215,11 @@ export class AnimalDetailModalComponent implements OnChanges, OnDestroy {
   getDiseaseName(id?: string): string {
     if (!id) return 'Genel Kontrol / Rutin';
     return this.diseases().find((d) => d.id === id)?.name || 'Hastalık Belirtilmedi';
+  }
+
+  dayText(value: unknown): string {
+    const day = toDay(value);
+    return day ? formatDay(day) : '—';
   }
 
   getTreatmentTypeName(id?: string): string {
@@ -540,6 +546,10 @@ export class AnimalDetailModalComponent implements OnChanges, OnDestroy {
     if (!latest || !initial || latest === initial) return 0;
     return Number((latest.weightKg - initial.weightKg).toFixed(1));
   });
+
+  withdrawalText(): string {
+    return this.animal?.id && this.animal.status === 'aktif' ? withdrawalText(this.treatments(), this.animal.id) : '';
+  }
 
   readonly lastTreatment = computed(() => {
     const list = this.treatments();

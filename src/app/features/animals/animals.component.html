@@ -255,6 +255,9 @@
                     }">
                     {{ animal.status === 'satildi' ? 'SATILDI' : animal.status === 'kesildi' ? 'KESİLDİ' : animal.status === 'oldu' ? 'ÖLDÜ' : animal.status }}
                   </span>
+                    @if (withdrawalOf(animal.id); as w) {
+                      <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300 whitespace-nowrap" [matTooltip]="w">ARINMADA</span>
+                    }
                 </div>
 
                 <!-- Detail list -->
@@ -436,6 +439,9 @@
                       }">
                       {{ animal.status === 'satildi' ? 'SATILDI' : animal.status === 'kesildi' ? 'KESİLDİ' : animal.status === 'oldu' ? 'ÖLDÜ' : animal.status }}
                     </span>
+                    @if (withdrawalOf(animal.id); as w) {
+                      <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300 whitespace-nowrap" [matTooltip]="w">ARINMADA</span>
+                    }
                   </td>
                   <td class="py-3.5 px-4 text-right space-x-1">
                     <button mat-icon-button (click)="openDetailModal(animal)" matTooltip="Detay & Analiz">

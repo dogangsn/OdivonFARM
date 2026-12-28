@@ -10,6 +10,7 @@ import { AnimalService } from '../../core/services/animal.service';
 import { HerdService } from '../../core/services/definitions/herd.service';
 import { YieldRecord, YieldType, YieldSession } from '../../core/models/production.model';
 import { Animal, Herd } from '../../core/models/animal.model';
+import { WithdrawalGuardService } from '../../core/services/withdrawal-guard.service';
 import { AlertService } from '../../core/services/alert.service';
 
 export interface BreedBenchmark {
@@ -41,6 +42,7 @@ export class YieldsComponent {
   private animalService = inject(AnimalService);
   private herdService = inject(HerdService);
   private alertService = inject(AlertService);
+  private withdrawalGuard = inject(WithdrawalGuardService);
 
   readonly yields = toSignal(this.yieldService.list(), { initialValue: [] as YieldRecord[] });
   readonly animals = toSignal(this.animalService.list(), { initialValue: [] as Animal[] });
@@ -336,6 +338,13 @@ export class YieldsComponent {
     this.errorMessage.set(null);
 
     try {
+      if (f.type === 'sut') {
+        const milked = (this.animals() || []).filter((a) =>
+          f.targetKind === 'animal' ? a.id === f.animalId : a.herdId === f.herdId && a.gender === 'disi' && a.status === 'aktif',
+        );
+        if (!(await this.withdrawalGuard.confirm(milked, 'milk', f.date, 'süt kaydına'))) return;
+      }
+
       const payload: Partial<YieldRecord> = {
         type: f.type,
         amount: Number(f.amount),

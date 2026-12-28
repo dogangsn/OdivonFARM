@@ -10,6 +10,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 
 import { AnimalService } from '../../core/services/animal.service';
 import { TaskService } from '../../core/services/task.service';
+import { TreatmentTypeService } from '../../core/services/definitions/treatment-type.service';
+import { DiseaseService } from '../../core/services/definitions/disease.service';
+import { Disease, TreatmentType } from '../../core/models/health.model';
 import { TreatmentService } from '../../core/services/treatment.service';
 import { MatingService } from '../../core/services/mating.service';
 import { YieldRecordService } from '../../core/services/yield-record.service';
@@ -48,6 +51,8 @@ export class DashboardComponent {
   private animalService = inject(AnimalService);
   private taskService = inject(TaskService);
   private treatmentService = inject(TreatmentService);
+  private treatmentTypes = toSignal(inject(TreatmentTypeService).list(), { initialValue: [] as TreatmentType[] });
+  private diseases = toSignal(inject(DiseaseService).list(), { initialValue: [] as Disease[] });
   private matingService = inject(MatingService);
   private yieldService = inject(YieldRecordService);
   private activityLogService = inject(ActivityLogService);
@@ -83,7 +88,12 @@ export class DashboardComponent {
       this.tasks(),
       this.stockItems(),
       this.yields(),
-      this.briefingOptions()
+      this.briefingOptions(),
+      (t) => {
+        const type = this.treatmentTypes().find((x) => x.id === t.treatmentTypeId)?.name || 'Planlı doz';
+        const disease = this.diseases().find((x) => x.id === t.diseaseId)?.name;
+        return disease ? `${type} / ${disease}` : type;
+      },
     );
   });
 

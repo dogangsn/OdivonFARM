@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Animal, Mating, Treatment, FarmTask } from '../models';
 import { StockItem } from '../models/inventory.model';
+import { DueDose, dueDoses, dueLabel } from './treatment-schedule';
 import { YieldRecord } from '../models/production.model';
 
 export interface BriefingSectionOptions {
@@ -36,6 +37,8 @@ export interface DailyBriefingSummary {
   upcomingBirths: UpcomingBirth[];
   pregnancyChecks: PregnancyCheck[];
   todayTreatments: Treatment[];
+  /** Geciken ve önümüzdeki 3 gün içinde uygulanacak dozlar */
+  dueDoses: DueDose[];
   pendingTasks: FarmTask[];
   lowStockItems: StockItem[];
   recentMilkYield: number;
@@ -64,7 +67,8 @@ export class BriefingService {
       includeTasks: true,
       includeStock: true,
       includeYields: true,
-    }
+    },
+    doseName: (t: Treatment) => string = () => 'Planlı doz'
   ): DailyBriefingSummary {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -144,6 +148,14 @@ export class BriefingService {
       }
     }
 
+    const activeIds = new Set(animals.filter((a) => a.status === 'aktif').map((a) => a.id!));
+    const upcomingDoses = options.includeTreatments ? dueDoses(treatments, activeIds).filter((d) => d.daysLeft <= 3) : [];
+    const doseLines = upcomingDoses.slice(0, 5).map((d) => {
+      const tag = animals.find((a) => a.id === d.treatment.animalId)?.farmTagNo || 'Bilinmiyor';
+      return `• Küpe: ${tag} ➔ ${doseName(d.treatment)} (${dueLabel(d.daysLeft)})`;
+    });
+    if (upcomingDoses.length > 5) doseLines.push(`  ve ${upcomingDoses.length - 5} doz daha...`);
+
     // 4. Pending Daily Tasks
     const pendingTasks: FarmTask[] = [];
     if (options.includeTasks) {
@@ -180,6 +192,8 @@ export class BriefingService {
       upcomingBirths,
       pregnancyChecks,
       todayTreatments,
+      doseLines,
+      dueDoseCount: upcomingDoses.length,
       pendingTasks,
       lowStockItems,
       recentMilkYield,
@@ -193,6 +207,7 @@ export class BriefingService {
       upcomingBirths,
       pregnancyChecks,
       todayTreatments,
+      dueDoses: upcomingDoses,
       pendingTasks,
       lowStockItems,
       recentMilkYield,
@@ -206,6 +221,8 @@ export class BriefingService {
     upcomingBirths: UpcomingBirth[];
     pregnancyChecks: PregnancyCheck[];
     todayTreatments: Treatment[];
+    doseLines: string[];
+    dueDoseCount: number;
     pendingTasks: FarmTask[];
     lowStockItems: StockItem[];
     recentMilkYield: number;
@@ -248,6 +265,11 @@ export class BriefingService {
         lines.push(`• Küpe: ${c.motherTag}${namePart} ➔ ${c.checkType} (${c.daysSinceMating}. gün)`);
       }
       lines.push(``);
+    }
+
+    // Aşı takvimi
+    if (params.doseLines.length > 0) {
+      lines.push(`📆 *UYGULANACAK DOZLAR (${params.dueDoseCount} Kayıt):*`, ...params.doseLines, ``);
     }
 
     // 3. Today's Treatments

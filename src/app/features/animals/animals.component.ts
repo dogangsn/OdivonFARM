@@ -18,6 +18,9 @@ import { HerdService } from '../../core/services/definitions/herd.service';
 import { PaddockService } from '../../core/services/definitions/paddock.service';
 import { AnimalTypeService } from '../../core/services/definitions/animal-type.service';
 import { Animal, AnimalStatus, Breed, Herd, Paddock, AnimalType } from '../../core/models';
+import { TreatmentService } from '../../core/services/treatment.service';
+import { withdrawalText } from '../../core/services/treatment-schedule';
+import { Treatment } from '../../core/models/health.model';
 import { AlertService } from '../../core/services/alert.service';
 
 import { ActivatedRoute, Router } from '@angular/router';
@@ -57,6 +60,7 @@ export class AnimalsComponent {
   private herdService = inject(HerdService);
   private paddockService = inject(PaddockService);
   private animalTypeService = inject(AnimalTypeService);
+  private treatmentService = inject(TreatmentService);
   private subService = inject(SubscriptionService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -69,6 +73,23 @@ export class AnimalsComponent {
   herds = toSignal(this.herdService.list(), { initialValue: [] as Herd[] });
   paddocks = toSignal(this.paddockService.list(), { initialValue: [] as Paddock[] });
   animalTypes = toSignal(this.animalTypeService.list(), { initialValue: [] as AnimalType[] });
+  private treatments = toSignal(this.treatmentService.list(), { initialValue: [] as Treatment[] });
+
+  /** Aktif hayvanlarda süren ilaç arınması: hayvan → "Et: gg.aa.yyyy, Süt: ..." */
+  private withdrawals = computed(() => {
+    const list = (this.treatments() || []).filter((t) => t.meatWithdrawalDays || t.milkWithdrawalDays);
+    const active = new Set(this.animals().filter((a) => a.status === 'aktif').map((a) => a.id));
+    const map = new Map<string, string>();
+    for (const id of new Set(list.map((t) => t.animalId))) {
+      const text = active.has(id) ? withdrawalText(list, id) : '';
+      if (text) map.set(id, text);
+    }
+    return map;
+  });
+
+  withdrawalOf(id?: string): string | undefined {
+    return id ? this.withdrawals().get(id) : undefined;
+  }
 
   constructor() {
     this.animalService.list().subscribe({
