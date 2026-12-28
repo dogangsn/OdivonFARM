@@ -78,6 +78,8 @@ export interface Animal extends BaseDoc {
   saleAccountTitle?: string | null;
   /** Detaylı Satış Bilgisi */
   saleInfo?: AnimalSaleRecord | null;
+  /** Kullanıcının TÜRKVET'e bildirdiğini işaretlediği olaylar ve işaretleme günü */
+  turkvetReports?: Partial<Record<'dogum' | 'sevk_satis' | 'dusum_olum', string>> | null;
 }
 
 export interface AnimalSaleRecord {

@@ -342,7 +342,7 @@ export class ShellComponent {
         { label: 'Sayım Operasyonları', icon: 'heroicons_outline:qrcode', route: '/sayim' },
         { label: 'Verimler (Süt/Yapağı)', icon: 'heroicons_outline:beaker', route: '/verimler' },
         { label: 'IoT & Cihaz Yönetimi', icon: 'heroicons_outline:chip', route: '/iot-cihazlar', badge: 'IoT', badgeColor: 'bg-indigo-600' },
-        { label: 'TÜRKVET & Teşvikler', icon: 'heroicons_outline:document-text', route: '/turkvet-tesvik', badge: 'GovTech', badgeColor: 'bg-emerald-600' },
+        { label: 'TÜRKVET & Teşvikler', icon: 'heroicons_outline:document-text', route: '/turkvet-tesvik' },
         { label: 'Foto Galeri', icon: 'heroicons_outline:photograph', route: '/galeri' },
         { label: 'Çiftlikte Yapılanlar', icon: 'heroicons_outline:clock', route: '/aktiviteler' },
       ],

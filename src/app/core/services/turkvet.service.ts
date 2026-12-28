@@ -1,258 +1,141 @@
-import { Injectable, inject, computed, signal } from '@angular/core';
-import { AnimalService } from './animal.service';
-import { TreatmentService } from './treatment.service';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Animal } from '../models/animal.model';
-import {
-  TurkvetNotificationItem,
-  SubsidyEligibilityItem,
-  SubsidyExecutiveSummary,
-} from '../models/turkvet.model';
+import { AnimalService } from './animal.service';
+import { FarmContextService } from './farm-context.service';
+import { AnimalTypeService } from './definitions/animal-type.service';
+import { Animal, AnimalType } from '../models/animal.model';
+import { TurkvetNotificationItem, TurkvetNotificationType } from '../models/turkvet.model';
+import { SubsidyProfile, estimateSubsidy } from './subsidy-2026';
+import { addDays, formatDay, toDay, today } from './treatment-schedule';
 
-@Injectable({
-  providedIn: 'root',
-})
+const PROFILE_KEY = 'odivon_subsidy_profile_2026';
+const EMPTY_PROFILE: SubsidyProfile = {
+  womanOrYoung: false,
+  organization: false,
+  diseaseFree: false,
+  shepherd: false,
+  breederSheep: null,
+  breederGoats: null,
+};
+/** Bu süreden eski doğumlar bildirim listesine alınmaz. */
+const BIRTH_WINDOW_DAYS = 180;
+
+export const NOTIFICATION_LABELS: Record<TurkvetNotificationType, string> = {
+  dogum: 'Doğum',
+  dusum_olum: 'Ölüm',
+  sevk_satis: 'Satış / Kesim',
+};
+
+/**
+ * TÜRKVET'e elle bildirilecek olayların listesi ve kuzu/oğlak desteği tahmini.
+ * TÜRKVET'e buradan veri gönderilmez; bildirim yapıldığını kullanıcı işaretler.
+ */
+@Injectable({ providedIn: 'root' })
 export class TurkvetService {
   private animalService = inject(AnimalService);
-  private treatmentService = inject(TreatmentService);
+  private animalTypeService = inject(AnimalTypeService);
+  private farmContext = inject(FarmContextService);
 
   readonly animals = toSignal(this.animalService.list(), { initialValue: [] as Animal[] });
-  readonly treatments = toSignal(this.treatmentService.list(), { initialValue: [] });
+  private readonly animalTypes = toSignal(this.animalTypeService.list(), { initialValue: [] as AnimalType[] });
 
-  isSyncingRpa = signal<boolean>(false);
+  readonly notifications = computed<TurkvetNotificationItem[]>(() => {
+    const since = addDays(today(), -BIRTH_WINDOW_DAYS);
+    const items: TurkvetNotificationItem[] = [];
 
-  // 2026 Resmi Tarımsal Destekleme Tebliği Birim Fiyatları
-  readonly SUBSIDY_RATES = {
-    anac_koyun_keci: 150.0, // Anaç koyun/keçi başı (₺)
-    suru_buyutme: 200.0, // Sürü büyütme ve yenileme dişi toklu desteği (₺)
-    soy_kutugu_tagem: 300.0, // TAGEM / Soy kütüğü ıslah ilave primi (₺)
-  };
-
-  /**
-   * TÜRKVET'e Bildirilmesi Gereken Bekleyen Resmi Olaylar
-   */
-  readonly pendingNotifications = computed<TurkvetNotificationItem[]>(() => {
-    const list = this.animals() || [];
-    const notifications: TurkvetNotificationItem[] = [];
-
-    for (const a of list) {
+    for (const a of this.animals() || []) {
       if (!a.id) continue;
-
-      // 1. Yeni Doğumlar (Son 6 ayda doğanlar)
-      if (a.birthDate && a.status === 'aktif') {
-        const bDate = new Date(a.birthDate);
-        const diffMonths = (Date.now() - bDate.getTime()) / (1000 * 60 * 60 * 24 * 30);
-        if (diffMonths <= 6) {
-          notifications.push({
-            id: 'notif-birth-' + a.id,
-            animalId: a.id,
-            nationalTagNo: a.nationalTagNo || 'TR-06-B-' + a.farmTagNo,
-            farmTagNo: a.farmTagNo,
-            notificationType: 'dogum',
-            eventDate: bDate,
-            gender: a.gender === 'disi' ? 'disi' : 'erkek',
-            breed: a.breed || 'Merinos',
-            status: 'beklemede',
-            note: 'Yeni doğan kuzu/oğlak küpeleme bildirimi',
-          });
-        }
-      }
-
-      // 2. Ölümler / Düşümler
-      if (a.status === 'oldu') {
-        notifications.push({
-          id: 'notif-death-' + a.id,
-          animalId: a.id,
-          nationalTagNo: a.nationalTagNo || a.farmTagNo,
+      const push = (type: TurkvetNotificationType, eventDate: string | null, note: string) =>
+        items.push({
+          id: `${type}-${a.id}`,
+          animalId: a.id!,
+          nationalTagNo: a.nationalTagNo?.trim() || undefined,
           farmTagNo: a.farmTagNo,
-          notificationType: 'dusum_olum',
-          eventDate: a.deathDate ? new Date(a.deathDate) : new Date(),
+          notificationType: type,
+          eventDate,
           gender: a.gender === 'disi' ? 'disi' : 'erkek',
           breed: a.breed,
-          status: 'beklemede',
-          note: a.deathReason ? `Ölüm: ${a.deathReason}` : 'Tabii ölüm düşüm bildirimi',
+          note,
+          reportedAt: a.turkvetReports?.[type],
         });
-      }
 
-      // 3. Kesimler / Satışlar
-      if (a.status === 'kesildi' || a.status === 'satildi') {
-        notifications.push({
-          id: 'notif-sale-' + a.id,
-          animalId: a.id,
-          nationalTagNo: a.nationalTagNo || a.farmTagNo,
-          farmTagNo: a.farmTagNo,
-          notificationType: 'sevk_satis',
-          eventDate: new Date(),
-          gender: a.gender === 'disi' ? 'disi' : 'erkek',
-          breed: a.breed,
-          status: 'beklemede',
-          note: a.status === 'kesildi' ? 'Kombina/Kasaplık kesim bildirimi' : 'İşletmeler arası sevk ve nakil',
-        });
+      const birth = toDay(a.birthDate);
+      if (birth && birth >= since && a.status === 'aktif' && a.acquisitionMethod !== 'satin_alma') {
+        push('dogum', birth, 'Yeni doğan küpeleme ve kayıt');
       }
+      if (a.status === 'oldu') push('dusum_olum', toDay(a.deathDate), a.deathReason || 'Ölüm nedeni girilmemiş');
+      if (a.status === 'kesildi') push('sevk_satis', toDay(a.slaughterDate), 'Kesim');
+      if (a.status === 'satildi') push('sevk_satis', toDay(a.saleDate), a.saleAccountTitle ? `Satış: ${a.saleAccountTitle}` : 'Satış');
     }
-
-    return notifications;
+    return items.sort((x, y) => (y.eventDate || '').localeCompare(x.eventDate || ''));
   });
 
-  /**
-   * 2026 Devlet Teşvik ve Destekleme Hak Ediş Hesaplaması
-   */
-  readonly subsidyAnalysis = computed<SubsidyExecutiveSummary>(() => {
-    const list = this.animals() || [];
-    const items: SubsidyEligibilityItem[] = [];
+  readonly pendingNotifications = computed(() => this.notifications().filter((n) => !n.reportedAt));
+  readonly reportedNotifications = computed(() => this.notifications().filter((n) => n.reportedAt));
 
-    let anacCount = 0;
-    let anacAmount = 0;
-    let suruBuyutmeCount = 0;
-    let suruBuyutmeAmount = 0;
-    let soyKutuguCount = 0;
-    let soyKutuguAmount = 0;
+  readonly profile = signal<SubsidyProfile>(EMPTY_PROFILE);
 
-    let atRiskCount = 0;
-    let potentialLoss = 0;
+  constructor() {
+    effect(() => this.profile.set(this.readProfile(this.farmContext.activeFarmId())));
+  }
 
-    for (const a of list) {
-      if (!a.id || a.status !== 'aktif') continue;
-
-      const birth = a.birthDate ? new Date(a.birthDate) : null;
-      const ageMonths = birth ? Math.round((Date.now() - birth.getTime()) / (1000 * 60 * 60 * 24 * 30)) : 24;
-
-      // 1. Anaç Koyun/Keçi Desteği Kriteri (15 ayı doldurmuş dişi)
-      if (a.gender === 'disi' && ageMonths >= 15) {
-        // Aşı kontrolü (Resmi destek için veba/çiçek/şap şartı)
-        const hasVaccineRisk = false; // Sistemdeki aşılara göre kontrol
-        anacCount++;
-        const amount = this.SUBSIDY_RATES.anac_koyun_keci;
-        anacAmount += amount;
-
-        items.push({
-          animalId: a.id,
-          nationalTagNo: a.nationalTagNo || a.farmTagNo,
-          farmTagNo: a.farmTagNo,
-          subsidyType: 'anac_koyun_keci',
-          subsidyName: 'Anaç Koyun Desteği',
-          unitPayoutAmount: amount,
-          isEligible: true,
-        });
-      }
-
-      // 2. Sürü Büyütme ve Yenileme Desteği (9-15 ay arası dişi toklu)
-      if (a.gender === 'disi' && ageMonths >= 9 && ageMonths < 15) {
-        suruBuyutmeCount++;
-        const amount = this.SUBSIDY_RATES.suru_buyutme;
-        suruBuyutmeAmount += amount;
-
-        items.push({
-          animalId: a.id,
-          nationalTagNo: a.nationalTagNo || a.farmTagNo,
-          farmTagNo: a.farmTagNo,
-          subsidyType: 'suru_buyutme',
-          subsidyName: 'Sürü Büyütme & Yenileme Primi',
-          unitPayoutAmount: amount,
-          isEligible: true,
-        });
-      }
-
-      // 3. TAGEM Soy Kütüğü Islah Primi (Damızlık statüsündeki kayıtlı hayvanlar)
-      if (a.breedingStatus === 'damizlik' || a.breedingStatus === 'damizlik_adayi') {
-        soyKutuguCount++;
-        const amount = this.SUBSIDY_RATES.soy_kutugu_tagem;
-        soyKutuguAmount += amount;
-
-        items.push({
-          animalId: a.id,
-          nationalTagNo: a.nationalTagNo || a.farmTagNo,
-          farmTagNo: a.farmTagNo,
-          subsidyType: 'soy_kutugu_tagem',
-          subsidyName: 'Soy Kütüğü / TAGEM Islah İlave Desteği',
-          unitPayoutAmount: amount,
-          isEligible: true,
-        });
-      }
-    }
-
-    const totalEligible = anacCount + suruBuyutmeCount + soyKutuguCount;
-    const totalPayout = anacAmount + suruBuyutmeAmount + soyKutuguAmount;
-
-    return {
-      totalEligibleCount: totalEligible,
-      totalEstimatedPayout: totalPayout,
-      totalAtRiskCount: atRiskCount,
-      totalPotentialLossAmount: potentialLoss,
-      categoryBreakdown: [
-        { name: 'Anaç Koyun/Keçi Desteği (150 ₺/baş)', count: anacCount, amount: anacAmount },
-        { name: 'Sürü Büyütme & Yenileme Desteği (200 ₺/baş)', count: suruBuyutmeCount, amount: suruBuyutmeAmount },
-        { name: 'TAGEM Soy Kütüğü Islah Primi (300 ₺/baş)', count: soyKutuguCount, amount: soyKutuguAmount },
-      ],
-    };
+  readonly subsidy = computed(() => {
+    const typeNames = new Map((this.animalTypes() || []).map((t) => [t.id!, t.name] as const));
+    return estimateSubsidy(this.animals() || [], typeNames, this.profile(), today());
   });
 
-  /**
-   * Resmi TÜRKVET Uyumlu XML Şeması İhracatı
-   */
-  exportTurkvetXml(): void {
-    const items = this.pendingNotifications();
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<TurkvetBatchTransfer xmlns="http://turkvet.tarimorman.gov.tr/v1">
-  <Header>
-    <Sender>OdivonFARM_Gateway_v2</Sender>
-    <Timestamp>${new Date().toISOString()}</Timestamp>
-    <TotalRecords>${items.length}</TotalRecords>
-  </Header>
-  <Notifications>
-    ${items
-      .map(
-        (i) => `
-    <Record type="${i.notificationType}">
-      <NationalTagNo>${i.nationalTagNo}</NationalTagNo>
-      <FarmTagNo>${i.farmTagNo}</FarmTagNo>
-      <EventDate>${i.eventDate.toISOString().substring(0, 10)}</EventDate>
-      <Gender>${i.gender}</Gender>
-      <Breed>${i.breed || 'Bilinmiyor'}</Breed>
-      <Note>${i.note || ''}</Note>
-    </Record>`
-      )
-      .join('')}
-  </Notifications>
-</TurkvetBatchTransfer>`;
+  updateProfile(change: Partial<SubsidyProfile>): void {
+    this.profile.update((p) => ({ ...p, ...change }));
+    try {
+      localStorage.setItem(this.profileKey(this.farmContext.activeFarmId()), JSON.stringify(this.profile()));
+    } catch {
+      /* tarayıcı depolaması kapalı olabilir */
+    }
+  }
 
-    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8;' });
+  async setReported(item: TurkvetNotificationItem, reported: boolean): Promise<void> {
+    const animal = this.animals().find((a) => a.id === item.animalId);
+    const reports = { ...(animal?.turkvetReports || {}) };
+    if (reported) reports[item.notificationType] = today();
+    else delete reports[item.notificationType];
+    await this.animalService.update(item.animalId, { turkvetReports: reports });
+  }
+
+  /** Bekleyen bildirimleri Excel'de açılabilen listeye döker. */
+  exportCsv(): void {
+    const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+    const rows = this.pendingNotifications().map((n) =>
+      [
+        NOTIFICATION_LABELS[n.notificationType],
+        n.nationalTagNo || '',
+        n.farmTagNo || '',
+        n.eventDate ? formatDay(n.eventDate) : '',
+        n.gender === 'disi' ? 'Dişi' : 'Erkek',
+        n.breed || '',
+        n.note,
+      ]
+        .map(cell)
+        .join(';'),
+    );
+    const header = 'Bildirim;Ulusal Küpe No;Çiftlik Küpe No;Olay Tarihi;Cinsiyet;Irk;Açıklama';
+    const blob = new Blob(['\uFEFF' + [header, ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `TURKVET_Toplu_Bildirim_${new Date().toISOString().substring(0, 10)}.xml`;
-    a.click();
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `turkvet-bildirim-listesi-${today()}.csv`;
+    link.click();
     URL.revokeObjectURL(url);
   }
 
-  /**
-   * Resmi TÜRKVET Uyumlu Excel/CSV Şablonu İhracatı (UTF-8 BOM)
-   */
-  exportTurkvetCsv(): void {
-    const items = this.pendingNotifications();
-    const BOM = '\uFEFF';
-    let csv = 'Bildirim Tipi;Ulusal Küpe No;İşletme Küpe No;Olay Tarihi;Cinsiyet;Irk;Durum;Açıklama\r\n';
-
-    for (const item of items) {
-      csv += `${item.notificationType};${item.nationalTagNo};${item.farmTagNo};${item.eventDate.toISOString().substring(0, 10)};${item.gender};${item.breed || '-'};${item.status};${item.note || ''}\r\n`;
-    }
-
-    const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `TURKVET_Bildirim_Tablosu_${new Date().toISOString().substring(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  private profileKey(farmId: string | null): string {
+    return `${PROFILE_KEY}:${farmId || ''}`;
   }
 
-  /**
-   * Simüle TÜRKVET RPA Robotu Gönderimi
-   */
-  async simulateRpaSync(): Promise<boolean> {
-    this.isSyncingRpa.set(true);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    this.isSyncingRpa.set(false);
-    return true;
+  private readProfile(farmId: string | null): SubsidyProfile {
+    try {
+      return { ...EMPTY_PROFILE, ...JSON.parse(localStorage.getItem(this.profileKey(farmId)) || '{}') };
+    } catch {
+      return { ...EMPTY_PROFILE };
+    }
   }
 }

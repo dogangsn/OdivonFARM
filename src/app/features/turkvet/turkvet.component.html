@@ -1,0 +1,203 @@
+<div class="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto w-full">
+  <!-- Başlık -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">TÜRKVET & Destekler</h1>
+      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+        TÜRKVET'e bildirmeniz gereken olaylar ve 2026 kuzu/oğlak desteği tahmini.
+      </p>
+    </div>
+    <button
+      type="button"
+      (click)="turkvet.exportCsv()"
+      [disabled]="turkvet.pendingNotifications().length === 0"
+      class="self-start sm:self-auto px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+      <mat-icon class="icon-size-4" [svgIcon]="'heroicons_outline:table'"></mat-icon>
+      <span>Bekleyenleri Excel'e aktar (CSV)</span>
+    </button>
+  </div>
+
+  <!-- Özet -->
+  <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800">
+      <div class="text-xs font-semibold text-secondary">Bildirim bekleyen</div>
+      <div class="text-3xl font-black text-default mt-2">{{ turkvet.pendingNotifications().length }}</div>
+    </div>
+    <div class="p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800">
+      <div class="text-xs font-semibold text-secondary">Tahmini destek (2026)</div>
+      <div class="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-2">{{ format(turkvet.subsidy().total) }} ₺</div>
+    </div>
+    <div class="p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800">
+      <div class="text-xs font-semibold text-secondary">Şartı sağlayan yavru</div>
+      <div class="text-3xl font-black text-default mt-2">{{ countOf('uygun') }} <span class="text-base text-secondary">baş</span></div>
+    </div>
+    <div class="p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800">
+      <div class="text-xs font-semibold text-secondary">Ulusal küpesi eksik yavru</div>
+      <div class="text-3xl font-black mt-2" [class]="countOf('eksik') > 0 ? 'text-amber-600' : 'text-default'">{{ countOf('eksik') }} <span class="text-base text-secondary">baş</span></div>
+    </div>
+  </div>
+
+  <!-- Sekmeler -->
+  <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 flex-wrap">
+    @for (tab of [{ id: 'notifications', label: 'Bildirim listesi' }, { id: 'subsidies', label: '2026 kuzu/oğlak desteği' }]; track tab.id) {
+      <button
+        type="button"
+        (click)="activeTab.set($any(tab.id))"
+        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer"
+        [class]="activeTab() === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'">
+        {{ tab.label }}
+      </button>
+    }
+  </div>
+
+  @if (activeTab() === 'notifications') {
+    <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200">
+      <strong>OdivonFARM TÜRKVET'e veri göndermez.</strong> Bildirimi il/ilçe tarım müdürlüğüne veya yetkili sisteme siz yaparsınız.
+      Yaptıktan sonra burada "Bildirdim" deyin; kayıt listeden düşer.
+    </div>
+
+    <div class="bg-card rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+        <button type="button" (click)="showReported.set(false)" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+          [class]="!showReported() ? 'bg-slate-200 dark:bg-slate-700 text-default' : 'text-secondary'">Bekleyen ({{ turkvet.pendingNotifications().length }})</button>
+        <button type="button" (click)="showReported.set(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+          [class]="showReported() ? 'bg-slate-200 dark:bg-slate-700 text-default' : 'text-secondary'">Bildirilen ({{ turkvet.reportedNotifications().length }})</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 dark:bg-slate-800/60 text-secondary">
+            <tr>
+              <th class="p-4 font-bold">Olay</th>
+              <th class="p-4 font-bold">Ulusal küpe</th>
+              <th class="p-4 font-bold">Çiftlik küpesi</th>
+              <th class="p-4 font-bold">Tarih</th>
+              <th class="p-4 font-bold">Cinsiyet / Irk</th>
+              <th class="p-4 font-bold">Açıklama</th>
+              <th class="p-4 font-bold text-right">Durum</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            @for (item of rows(); track item.id) {
+              <tr>
+                <td class="p-4 font-bold text-default whitespace-nowrap">{{ labels[item.notificationType] }}</td>
+                <td class="p-4 font-mono" [class]="item.nationalTagNo ? 'text-default' : 'text-amber-600 font-semibold'">{{ item.nationalTagNo || 'Girilmemiş' }}</td>
+                <td class="p-4 font-mono text-secondary">{{ item.farmTagNo }}</td>
+                <td class="p-4 text-secondary whitespace-nowrap">{{ item.eventDate ? (item.eventDate | date:'dd.MM.yyyy') : 'Girilmemiş' }}</td>
+                <td class="p-4 text-secondary">{{ item.gender === 'disi' ? 'Dişi' : 'Erkek' }}{{ item.breed ? ' / ' + item.breed : '' }}</td>
+                <td class="p-4 text-secondary">{{ item.note }}</td>
+                <td class="p-4 text-right whitespace-nowrap">
+                  @if (item.reportedAt) {
+                    <span class="text-emerald-600 dark:text-emerald-400 font-semibold mr-2">{{ item.reportedAt | date:'dd.MM.yyyy' }}</span>
+                    <button type="button" [disabled]="savingId() === item.id" (click)="setReported(item, false)" class="text-secondary underline cursor-pointer">Geri al</button>
+                  } @else {
+                    <button type="button" [disabled]="savingId() === item.id" (click)="setReported(item, true)"
+                      class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer disabled:opacity-50">Bildirdim</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="p-10 text-center text-secondary">{{ showReported() ? 'Henüz bildirildi olarak işaretlenen kayıt yok.' : 'Bildirim bekleyen kayıt yok.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (activeTab() === 'subsidies') {
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+      <!-- İşletme bilgileri -->
+      <div class="lg:col-span-2 p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800 space-y-4 text-sm">
+        <h3 class="font-bold text-default">İşletme bilgileriniz</h3>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-semibold text-default">Anaç koyun
+            <input type="number" min="0" [ngModel]="turkvet.profile().breederSheep" (ngModelChange)="setBreeders('breederSheep', $event)"
+              [placeholder]="'Kayıtlara göre ' + turkvet.subsidy().recordedBreeders.koyun"
+              class="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+          </label>
+          <label class="block text-xs font-semibold text-default">Anaç keçi
+            <input type="number" min="0" [ngModel]="turkvet.profile().breederGoats" (ngModelChange)="setBreeders('breederGoats', $event)"
+              [placeholder]="'Kayıtlara göre ' + turkvet.subsidy().recordedBreeders.keci"
+              class="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+          </label>
+        </div>
+        <p class="text-xs text-secondary">Anaç: 31 Aralık'ta en az {{ cfg.breederMinDays }} günlük dişi. TÜRKVET'teki sayı farklıysa buraya onu yazın.</p>
+        @for (opt of [
+          { key: 'womanOrYoung', label: 'Yetiştirici kadın veya 41 yaşını doldurmamış' },
+          { key: 'organization', label: 'Birinci derece tarımsal örgüte üye' },
+          { key: 'diseaseFree', label: 'Hastalıktan ari işletme sertifikası var' },
+          { key: 'shepherd', label: 'Sürü yöneticisi çalıştırıyor (en az 150 yavru)' }
+        ]; track opt.key) {
+          <label class="flex items-start gap-2.5 text-xs font-medium text-default cursor-pointer">
+            <input type="checkbox" class="w-4 h-4 mt-px rounded" [ngModel]="$any(turkvet.profile())[opt.key]" (ngModelChange)="setOption($any(opt.key), $event)" />
+            <span>{{ opt.label }}</span>
+          </label>
+        }
+      </div>
+
+      <!-- Hesap -->
+      <div class="lg:col-span-3 p-5 rounded-2xl bg-card border border-slate-200/80 dark:border-slate-800 space-y-4">
+        <h3 class="font-bold text-default">Tahmini hesap</h3>
+        <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          @for (line of turkvet.subsidy().lines; track line.label) {
+            <div class="py-2.5 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-semibold text-default">{{ line.label }}</div>
+                <div class="text-secondary">{{ line.heads }} baş × {{ cfg.basePerHead }} ₺{{ line.factor !== 1 ? ' × ' + format(line.factor) : '' }}</div>
+              </div>
+              <div class="font-bold text-default whitespace-nowrap">{{ format(line.amount) }} ₺</div>
+            </div>
+          }
+          <div class="py-3 flex items-center justify-between text-sm font-black text-default">
+            <span>Toplam</span><span>{{ format(turkvet.subsidy().total) }} ₺</span>
+          </div>
+        </div>
+        @if (turkvet.subsidy().overCap > 0) {
+          <p class="text-xs text-amber-700 dark:text-amber-300">{{ turkvet.subsidy().overCap }} yavru, anaç sayısının 1,5 katı sınırını aştığı için hesaba girmedi.</p>
+        }
+        <p class="text-xs text-secondary leading-relaxed">
+          Bu bir tahmindir. Zorunlu aşılar, birlik üyeliği ve TÜRKVET kaydı ayrıca aranır; OdivonFARM bunları denetlemez.
+          İlaveler toplanarak hesaplandı, birden fazla ilaveden yararlanıyorsanız ilçe tarım müdürlüğüne teyit ettirin.
+          Göçer işletme ilavesi hesapta yoktur.
+          <a class="underline" target="_blank" rel="noopener" href="https://www.resmigazete.gov.tr/eskiler/2026/11/20261124-4.htm">Resmî Gazete, 24.11.2026</a>
+        </p>
+      </div>
+    </div>
+
+    <!-- Yavru listesi -->
+    <div class="bg-card rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 text-sm font-bold text-default">2026 doğumlu kuzu ve oğlaklar ({{ turkvet.subsidy().offspring.length }})</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 dark:bg-slate-800/60 text-secondary">
+            <tr>
+              <th class="p-4 font-bold">Çiftlik küpesi</th>
+              <th class="p-4 font-bold">Tür</th>
+              <th class="p-4 font-bold">Doğum</th>
+              <th class="p-4 font-bold">Durum</th>
+              <th class="p-4 font-bold">Açıklama</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            @for (o of turkvet.subsidy().offspring; track o.animal.id) {
+              <tr>
+                <td class="p-4 font-mono font-bold text-default">{{ o.animal.farmTagNo }}</td>
+                <td class="p-4 text-secondary">{{ o.species === 'keci' ? 'Oğlak' : 'Kuzu' }} / {{ o.animal.gender === 'disi' ? 'Dişi' : 'Erkek' }}</td>
+                <td class="p-4 text-secondary">{{ o.birthDate | date:'dd.MM.yyyy' }}</td>
+                <td class="p-4 font-bold" [ngClass]="{
+                  'text-emerald-600 dark:text-emerald-400': o.status === 'uygun',
+                  'text-sky-600 dark:text-sky-400': o.status === 'bekliyor',
+                  'text-amber-600': o.status === 'eksik',
+                  'text-secondary': o.status === 'uygun_degil'
+                }">{{ statusLabels[o.status] }}</td>
+                <td class="p-4 text-secondary">{{ o.reason }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="p-10 text-center text-secondary">2026 doğumlu kuzu veya oğlak kaydı yok.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>
